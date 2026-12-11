@@ -28,9 +28,14 @@ defmodule HeDTLS.MixProject do
   # Run "mix help compile.app" to learn about applications.
   def application do
     [
-      extra_applications: [:logger, :crypto, :public_key]
+      extra_applications: [:logger, :crypto, :public_key] ++ test_applications(Mix.env())
     ]
   end
+
+  # OTP's :ssl is only for tests: its DTLS client for interop, and its TLS 1.2
+  # PRF as a second opinion. HeDTLS itself never uses it.
+  defp test_applications(:test), do: [:ssl]
+  defp test_applications(_env), do: []
 
   # Test helpers in test/support are compiled only for tests.
   defp elixirc_paths(:test), do: ["lib", "test/support"]

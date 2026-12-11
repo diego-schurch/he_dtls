@@ -36,9 +36,9 @@ edited by hand as tests are written.
 
 | Prefix | Rows | green | red | todo | later | skipped |
 | --- | --- | --- | --- | --- | --- | --- |
-| WP | 11 | 0 | 0 | 10 | 0 | 1 |
-| IT | 8 | 2 | 0 | 5 | 0 | 1 |
-| PI | 130 | 49 | 0 | 64 | 10 | 7 |
+| WP | 11 | 10 | 0 | 0 | 0 | 1 |
+| IT | 8 | 7 | 0 | 0 | 0 | 1 |
+| PI | 130 | 70 | 0 | 43 | 10 | 7 |
 | PT | 4 | 0 | 0 | 2 | 0 | 2 |
 | OS | 30 | 0 | 0 | 23 | 2 | 5 |
 | BG | 33 | 2 | 0 | 25 | 3 | 3 |
@@ -47,35 +47,35 @@ edited by hand as tests are written.
 | DF | 7 | 0 | 0 | 6 | 0 | 1 |
 | OT | 6 | 0 | 0 | 6 | 0 | 0 |
 | HE | 21 | 0 | 0 | 21 | 0 | 0 |
-| **All** | **337** | **53** | **0** | **189** | **43** | **52** |
+| **All** | **337** | **89** | **0** | **153** | **43** | **52** |
 
-`todo` rows by phase: phase 3: 30, phase 4: 42, phase 5: 63, phase 6: 28, phase 7: 15, phase 8: 11.
+`todo` rows by phase: phase 4: 42, phase 5: 63, phase 6: 28, phase 7: 9, phase 8: 11.
 
 ## WP: Project Wycheproof
 
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| WP-01 | aes_gcm_test.json | 3 | `crypto/aead_test.exs` | todo | 128- and 256-bit keys with 96-bit IVs only; the other groups are skipped per case (DTLS never uses them) |
-| WP-02 | chacha20_poly1305_test.json | 3 | `crypto/aead_test.exs` | todo |  |
-| WP-03 | x25519_test.json | 3 | `crypto/key_exchange_test.exs` | todo | Low-order public keys must be rejected (all-zero shared secret) |
-| WP-04 | ecdh_secp256r1_ecpoint_test.json | 3 | `crypto/key_exchange_test.exs` | todo | Uncompressed points as sent in ClientKeyExchange; invalid and compressed points must be rejected |
-| WP-05 | ecdsa_secp256r1_sha256_test.json | 7 | `crypto/signature_test.exs` | todo | Verifying client CertificateVerify |
-| WP-06 | ecdsa_secp384r1_sha384_test.json | 7 | `crypto/signature_test.exs` | todo | Client certificates may use P-384 even though ECDHE does not |
-| WP-07 | rsa_signature_2048_sha256_test.json | 7 | `crypto/signature_test.exs` | todo | rsa_pkcs1_sha256 |
-| WP-08 | rsa_signature_2048_sha384_test.json | 7 | `crypto/signature_test.exs` | todo | rsa_pkcs1_sha384 |
-| WP-09 | rsa_pss_2048_sha256_mgf1_32_test.json | 7 | `crypto/signature_test.exs` | todo | rsa_pss_rsae_sha256 |
-| WP-10 | rsa_pss_2048_sha384_mgf1_48_test.json | 7 | `crypto/signature_test.exs` | todo | rsa_pss_rsae_sha384 |
+| WP-01 | aes_gcm_test.json | 3 | `crypto/aead_test.exs` | green | 128- and 256-bit keys with 96-bit IVs only; the other groups are skipped per case (DTLS never uses them). 128/256-bit keys, 96-bit IVs only |
+| WP-02 | chacha20_poly1305_test.json | 3 | `crypto/aead_test.exs` | green |  |
+| WP-03 | x25519_test.json | 3 | `crypto/key_exchange_test.exs` | green | Low-order public keys must be rejected (all-zero shared secret). All-zero shared secrets refused (RFC 8422 5.11); OpenSSL refuses them too |
+| WP-04 | ecdh_secp256r1_ecpoint_test.json | 3 | `crypto/key_exchange_test.exs` | green | Uncompressed points as sent in ClientKeyExchange; invalid and compressed points must be rejected. Compressed points refused (only uncompressed is offered) |
+| WP-05 | ecdsa_secp256r1_sha256_test.json | 7 | `crypto/signature_test.exs` | green | Verifying client CertificateVerify. Done early, in phase 3 (crypto/signature_test.exs) |
+| WP-06 | ecdsa_secp384r1_sha384_test.json | 7 | `crypto/signature_test.exs` | green | Client certificates may use P-384 even though ECDHE does not. Done early, in phase 3 (crypto/signature_test.exs) |
+| WP-07 | rsa_signature_2048_sha256_test.json | 7 | `crypto/signature_test.exs` | green | rsa_pkcs1_sha256. Done early, in phase 3 (crypto/signature_test.exs) |
+| WP-08 | rsa_signature_2048_sha384_test.json | 7 | `crypto/signature_test.exs` | green | rsa_pkcs1_sha384. Done early, in phase 3 (crypto/signature_test.exs) |
+| WP-09 | rsa_pss_2048_sha256_mgf1_32_test.json | 7 | `crypto/signature_test.exs` | green | rsa_pss_rsae_sha256. Done early, in phase 3 (crypto/signature_test.exs) |
+| WP-10 | rsa_pss_2048_sha384_mgf1_48_test.json | 7 | `crypto/signature_test.exs` | green | rsa_pss_rsae_sha384. Done early, in phase 3 (crypto/signature_test.exs) |
 | WP-11 | All other Wycheproof files |  |  | skipped | Algorithms HeDTLS does not use |
 
 ## IT: The Illustrated TLS 1.2 Connection
 
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| IT-01 | x25519 shared secret from the fixed keys | 3 | `crypto/key_exchange_test.exs` | todo |  |
-| IT-02 | Master secret (PRF SHA-256, no EMS) | 3 | `crypto/prf_test.exs` | todo | Checked against the capture's keylog |
-| IT-03 | Key block, 104 bytes | 3 | `crypto/prf_test.exs` | todo | The suite is CBC, so only the PRF output is used, not the split into keys |
-| IT-04 | Client Finished verify_data over the transcript | 3 | `crypto/prf_test.exs` | todo |  |
-| IT-05 | Server Finished verify_data over the transcript | 3 | `crypto/prf_test.exs` | todo |  |
+| IT-01 | x25519 shared secret from the fixed keys | 3 | `crypto/key_exchange_test.exs` | green |  |
+| IT-02 | Master secret (PRF SHA-256, no EMS) | 3 | `crypto/prf_test.exs` | green | Checked against the capture's keylog |
+| IT-03 | Key block, 104 bytes | 3 | `crypto/prf_test.exs` | green | The suite is CBC, so only the PRF output is used, not the split into keys |
+| IT-04 | Client Finished verify_data over the transcript | 3 | `crypto/prf_test.exs` | green |  |
+| IT-05 | Server Finished verify_data over the transcript | 3 | `crypto/prf_test.exs` | green |  |
 | IT-06 | Decode the ClientHello body | 2 | `handshake/messages_test.exs` | green | TLS framing: only the message bodies match DTLS. Adapted: an empty cookie is added to turn the TLS ClientHello into a DTLS one |
 | IT-07 | Decode the Certificate, ServerKeyExchange and ClientKeyExchange bodies | 2 | `handshake/messages_test.exs` | green |  |
 | IT-08 | Record protection (AES-128-CBC-SHA) |  |  | skipped | CBC is never supported |
@@ -137,32 +137,32 @@ edited by hand as tests are written.
 | PI-51 | pkg/protocol/extension/fuzz_test.go: FuzzExtensionSupportedPointFormatsUnmarshal | 2 | `handshake/extensions_test.exs` | green | Property test |
 | PI-52 | pkg/protocol/extension/fuzz_test.go: FuzzRenegotiationInfoUnmarshal | 2 | `handshake/extensions_test.exs` | green | Property test |
 | PI-53 | pkg/protocol/extension/fuzz_test.go: FuzzALPNUnmarshal, FuzzServerNameUnmarshal |  |  | later | ALPN and SNI |
-| PI-54 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret | 3 | `crypto/prf_test.exs` | todo |  |
-| PI-55 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | todo |  |
-| PI-56 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret_P256_Success_CaseHit | 3 | `crypto/key_exchange_test.exs` | todo |  |
-| PI-57 | pkg/crypto/prf/prf_test.go: TestMasterSecret | 3 | `crypto/prf_test.exs` | todo |  |
-| PI-58 | pkg/crypto/prf/prf_test.go: TestEncryptionKeys | 3 | `crypto/prf_test.exs` | todo |  |
-| PI-59 | pkg/crypto/prf/prf_test.go: TestVerifyData | 3 | `crypto/prf_test.exs` | todo |  |
+| PI-54 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret | 3 | `crypto/prf_test.exs` | green | In crypto/key_exchange_test.exs (it is an x25519 exchange) |
+| PI-55 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | green |  |
+| PI-56 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret_P256_Success_CaseHit | 3 | `crypto/key_exchange_test.exs` | green |  |
+| PI-57 | pkg/crypto/prf/prf_test.go: TestMasterSecret | 3 | `crypto/prf_test.exs` | green |  |
+| PI-58 | pkg/crypto/prf/prf_test.go: TestEncryptionKeys | 3 | `crypto/prf_test.exs` | green |  |
+| PI-59 | pkg/crypto/prf/prf_test.go: TestVerifyData | 3 | `crypto/prf_test.exs` | green | Pion's transcript is the illustrated handshake's, read from that vector file |
 | PI-60 | pkg/crypto/prf/prf_test.go: TestEcdhePSKPreMasterSecret_InvalidCurve |  |  | later | PSK |
-| PI-61 | pkg/crypto/elliptic/elliptic_test.go: TestGenerateKeypair_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | todo |  |
-| PI-62 | pkg/crypto/elliptic/elliptic_test.go: TestToECDH_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | todo |  |
-| PI-63 | pkg/crypto/signaturehash/signaturehash_test.go: TestParseSignatureSchemes | 3 | `crypto/signature_test.exs` | todo |  |
+| PI-61 | pkg/crypto/elliptic/elliptic_test.go: TestGenerateKeypair_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | green |  |
+| PI-62 | pkg/crypto/elliptic/elliptic_test.go: TestToECDH_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | green | Adapted: no separate conversion step; deriving a public key refuses the unknown group |
+| PI-63 | pkg/crypto/signaturehash/signaturehash_test.go: TestParseSignatureSchemes | 3 | `crypto/signature_test.exs` | green | Adapted: no scheme option; the cases become which schemes HeDTLS accepts (no SHA-1, EdDSA or rsa_pss_pss) |
 | PI-64 | pkg/crypto/signaturehash/signaturehash_test.go: TestSelectSignatureScheme_VersionAware | 4 | `handshake/server_test.exs` | todo | Only the DTLS 1.2 cases |
 | PI-65 | pkg/crypto/signaturehash/signaturehash_test.go: TestFromCertificate | 4 | `handshake/server_test.exs` | todo |  |
-| PI-66 | pkg/crypto/signature/signature_test.go: TestAlgorithms | 3 | `crypto/signature_test.exs` | todo |  |
-| PI-67 | pkg/crypto/signature/signature_test.go: TestIsPSS | 3 | `crypto/signature_test.exs` | todo |  |
-| PI-68 | internal/handshakecrypto/crypto_test.go: TestGenerateKeySignature | 3 | `crypto/signature_test.exs` | todo |  |
-| PI-69 | internal/handshakecrypto/crypto_test.go: TestRSAPSSSignatureGeneration | 3 | `crypto/signature_test.exs` | todo |  |
-| PI-70 | internal/handshakecrypto/crypto_test.go: TestRSAPSSSignatureVerification | 3 | `crypto/signature_test.exs` | todo |  |
-| PI-71 | internal/handshakecrypto/crypto_test.go: TestRSAPSSVsPKCS1v15 | 3 | `crypto/signature_test.exs` | todo |  |
-| PI-72 | internal/handshakecrypto/crypto_test.go: TestRSAPSSRSAEVariants | 3 | `crypto/signature_test.exs` | todo |  |
+| PI-66 | pkg/crypto/signature/signature_test.go: TestAlgorithms | 3 | `crypto/signature_test.exs` | green | Adapted to the schemes HeDTLS supports |
+| PI-67 | pkg/crypto/signature/signature_test.go: TestIsPSS | 3 | `crypto/signature_test.exs` | green |  |
+| PI-68 | internal/handshakecrypto/crypto_test.go: TestGenerateKeySignature | 3 | `crypto/signature_test.exs` | green |  |
+| PI-69 | internal/handshakecrypto/crypto_test.go: TestRSAPSSSignatureGeneration | 3 | `crypto/signature_test.exs` | green |  |
+| PI-70 | internal/handshakecrypto/crypto_test.go: TestRSAPSSSignatureVerification | 3 | `crypto/signature_test.exs` | green |  |
+| PI-71 | internal/handshakecrypto/crypto_test.go: TestRSAPSSVsPKCS1v15 | 3 | `crypto/signature_test.exs` | green |  |
+| PI-72 | internal/handshakecrypto/crypto_test.go: TestRSAPSSRSAEVariants | 3 | `crypto/signature_test.exs` | green |  |
 | PI-73 | internal/handshakecrypto/crypto_test.go: TestCertificateVerifyVersionSchemes | 7 | `client_auth_test.exs` | todo | Only the DTLS 1.2 cases |
 | PI-74 | internal/handshakecrypto/crypto_test.go: TestValidateCertificateSignatureAlgorithms | 7 | `client_auth_test.exs` | todo |  |
 | PI-75 | internal/handshakecrypto/crypto_test.go: TestCertificateOIDValidation | 7 | `client_auth_test.exs` | todo |  |
-| PI-76 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzGCM_RoundTrip | 3 | `crypto/aead_test.exs` | todo | Property test |
-| PI-77 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzGCM_Bidirectional_RoundTrip | 3 | `crypto/aead_test.exs` | todo | Property test |
-| PI-78 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_RoundTrip | 3 | `crypto/aead_test.exs` | todo | Property test |
-| PI-79 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_Bidirectional_RoundTrip | 3 | `crypto/aead_test.exs` | todo | Property test |
+| PI-76 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzGCM_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
+| PI-77 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzGCM_Bidirectional_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
+| PI-78 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
+| PI-79 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_Bidirectional_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
 | PI-80 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzCCM_RoundTrip, FuzzCCM_Open |  |  | later | AES-CCM |
 | PI-81 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer | 5 | `handshake/reassembly_test.exs` | todo |  |
 | PI-82 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_Overflow | 5 | `handshake/reassembly_test.exs` | todo |  |
@@ -179,7 +179,7 @@ edited by hand as tests are written.
 | PI-93 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_ClonesRetainedPayload |  |  | skipped | Go memory aliasing; Elixir binaries are immutable |
 | PI-94 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_RetransmitDetection | 5 | `handshake/reassembly_test.exs` | todo |  |
 | PI-95 | internal/flight/handshake_cache_test.go: TestClientHelloRetransmit | 5 | `scenarios/retransmit_test.exs` | todo |  |
-| PI-96 | internal/flight/handshake_cache_test.go: TestHandshakeCacheSessionHash | 3 | `crypto/prf_test.exs` | todo | Session hash for extended master secret |
+| PI-96 | internal/flight/handshake_cache_test.go: TestHandshakeCacheSessionHash | 3 | `crypto/prf_test.exs` | green | Session hash for extended master secret. The hash itself; which messages go in is the transcript's job (phase 4) |
 | PI-97 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullRejectsUnexpectedMessageAtRequiredSequence | 4 | `handshake/server_test.exs` | todo |  |
 | PI-98 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullRejectsSequenceOverflow | 5 | `handshake/reassembly_test.exs` | todo |  |
 | PI-99 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullValidatesMetadataAndHeader | 5 | `handshake/reassembly_test.exs` | todo |  |

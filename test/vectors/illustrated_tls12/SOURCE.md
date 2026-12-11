@@ -13,3 +13,7 @@ against the keylog and the captured Finished messages before writing the file.
 The handshake is TLS 1.2 (not DTLS) with TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
 x25519 and no extended master secret. HeDTLS uses it for the PRF, the key
 schedule, Finished, x25519 and the handshake message bodies.
+
+`server.key` and `server.crt` are copied unchanged from `site/files/`: the
+server's RSA key and certificate. Pion DTLS's signature test
+(`internal/handshakecrypto/crypto_test.go`) uses the same key.
