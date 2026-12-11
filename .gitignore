@@ -26,3 +26,6 @@ he_dtls-*.tar
 
 # ElixirLS build cache.
 /.elixir_ls/
+
+# Plan and notes for working with Claude; not part of the project.
+/agent/

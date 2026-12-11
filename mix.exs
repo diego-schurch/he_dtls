@@ -31,8 +31,10 @@ defmodule HeDTLS.MixProject do
     ]
   end
 
-  # Run "mix help deps" to learn about dependencies.
+  # Runtime: none. Test only: StreamData for property tests.
   defp deps do
-    []
+    [
+      {:stream_data, "~> 1.3", only: [:dev, :test]}
+    ]
   end
 end

@@ -4,7 +4,6 @@ defmodule HeDTLS do
   client sends, and it returns the datagrams to send back, the decrypted data
   and the timers to set.
 
-  Work in progress: see `plan.md` for the plan and `memory.md` for where it
-  stands.
+  Work in progress: nothing is usable yet.
   """
 end

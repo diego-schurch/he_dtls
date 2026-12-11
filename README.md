@@ -6,8 +6,7 @@ the timers to set. It is built for
 [Heliostat](https://github.com/diego-schurch/heliostat), and works with any code
 that owns its own UDP sockets.
 
-**Status: early work.** Nothing is usable yet. See [plan.md](plan.md) for the
-plan and [memory.md](memory.md) for where the work stands.
+**Status: early work.** Nothing is usable yet.
 
 ## Why
 
@@ -21,8 +20,13 @@ plan and [memory.md](memory.md) for where the work stands.
 ## Version 1 scope
 
 DTLS 1.2 server, ECDHE (x25519, P-256), RSA and ECDSA certificates, AES-GCM and
-ChaCha20-Poly1305, extended master secret, optional client certificates. The
-full list, and what comes later, is in [plan.md](plan.md).
+ChaCha20-Poly1305, extended master secret, optional client certificates and
+stateless cookies. Later: CCM, PSK, Connection ID, resumption, ALPN and SNI,
+the client role, and DTLS 1.3.
+
+## Requirements
+
+Elixir 1.20 and Erlang/OTP 29 or later, the same as Heliostat.
 
 ## Installation
 
