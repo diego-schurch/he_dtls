@@ -1,0 +1,53 @@
+{
+  "source": "https://github.com/openssl/openssl/blob/da41929ba00006215589c27836f5510e1d659f83/test/dtlsv1listentest.c",
+  "description": "DTLS 1.2 ClientHello datagrams for a stateless listener, and the HelloVerifyRequest expected for them. OpenSSL's test cookie is the 20 bytes 0x00..0x13. Expected outcomes: verify = send a HelloVerifyRequest, good = accept, drop = ignore. The DTLS 1.3 variants are left out.",
+  "test_cookie": "000102030405060708090a0b0c0d0e0f10111213",
+  "hello_verify_request": "16feff00000000000000000023030000170000000000000017feff14000102030405060708090a0b0c0d0e0f10111213",
+  "cases": [
+    {
+      "name": "clienthello_nocookie",
+      "packet": "16feff0000000000000000003a0100002e000000000000002efefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef600000004002f00ff01000000",
+      "expected": "verify"
+    },
+    {
+      "name": "clienthello_nocookie_frag",
+      "packet": "16feff000000000000000000300100002e0000000000000024fefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef60000",
+      "expected": "verify"
+    },
+    {
+      "name": "clienthello_nocookie_short",
+      "packet": "16feff0000000000000000002f0100002e0000000000000023fefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef600",
+      "expected": "drop"
+    },
+    {
+      "name": "clienthello_2ndfrag",
+      "packet": "16feff000000000000000000380100002e000000000200002cca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef600000004002f00ff01000000",
+      "expected": "drop"
+    },
+    {
+      "name": "clienthello_cookie",
+      "packet": "16feff0000000000000000004e010000420000000000000042fefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef60014000102030405060708090a0b0c0d0e0f101112130004002f00ff01000000",
+      "expected": "good"
+    },
+    {
+      "name": "clienthello_cookie_frag",
+      "packet": "16feff00000000000000000044010000420000000000000038fefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef60014000102030405060708090a0b0c0d0e0f10111213",
+      "expected": "good"
+    },
+    {
+      "name": "clienthello_badcookie",
+      "packet": "16feff0000000000000000004e010000420000000000000042fefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef60014010102030405060708090a0b0c0d0e0f101112130004002f00ff01000000",
+      "expected": "verify"
+    },
+    {
+      "name": "clienthello_cookie_short",
+      "packet": "16feff00000000000000000043010000420000000000000037fefdca189f76ec57cee5b3ab7990adac6ed15835039716108256d855ffe18aa32ef60014000102030405060708090a0b0c0d0e0f101112",
+      "expected": "drop"
+    },
+    {
+      "name": "record_short",
+      "packet": "16feff0000000000000000",
+      "expected": "drop"
+    }
+  ]
+}

@@ -29,3 +29,6 @@ he_dtls-*.tar
 
 # Plan and notes for working with Claude; not part of the project.
 /agent/
+
+# macOS folder settings.
+.DS_Store
