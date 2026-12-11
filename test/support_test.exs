@@ -7,6 +7,7 @@ defmodule HeDTLS.Test.SupportTest do
 
   doctest HeDTLS.Test.Vectors
   doctest HeDTLS.Test.LossyPipe
+  doctest HeDTLS.Test.ScriptedClient
 
   @wycheproof ~w(
     aes_gcm_test.json chacha20_poly1305_test.json x25519_test.json
@@ -79,6 +80,57 @@ defmodule HeDTLS.Test.SupportTest do
 
       assert byte_size(rest) == length
     end
+  end
+
+  describe "scripted client" do
+    alias HeDTLS.Test.ScriptedClient
+
+    test "a fragmented ClientHello reassembles to the unfragmented one" do
+      {_client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+
+      {_client, pieces} =
+        ScriptedClient.handshake(ScriptedClient.new(), client_hello_message(), fragment_size: 7)
+
+      [{:handshake, 0, hello}] = ScriptedClient.read(whole)
+      fragments = for {:fragment, f} <- ScriptedClient.read(pieces), do: f
+
+      assert length(fragments) > 1
+
+      assert Enum.map_join(fragments, & &1.fragment) ==
+               elem(HeDTLS.Handshake.Messages.encode(hello), 1)
+    end
+
+    test "record sequence numbers count every record, message_seq every message" do
+      client = ScriptedClient.new()
+      {client, _} = ScriptedClient.client_hello(client)
+
+      {client, _} =
+        ScriptedClient.handshake(client, %HeDTLS.Handshake.Finished{verify_data: <<1, 2, 3>>},
+          fragment_size: 1
+        )
+
+      {client, _} = ScriptedClient.change_cipher_spec(client)
+
+      assert {client.message_seq, client.record_seq} == {2, 5}
+    end
+
+    test "the first ClientHello can use the DTLS 1.0 record version" do
+      {_client, datagram} =
+        ScriptedClient.client_hello(ScriptedClient.new(record_version: :dtls1_0))
+
+      assert <<22, 0xFE, 0xFF, _::binary>> = datagram
+    end
+  end
+
+  # The ClientHello the scripted client sends by default.
+  #
+  #   client_hello_message().cookie #=> ""
+  defp client_hello_message do
+    {_client, datagram} =
+      HeDTLS.Test.ScriptedClient.client_hello(HeDTLS.Test.ScriptedClient.new())
+
+    [{:handshake, 0, hello}] = HeDTLS.Test.ScriptedClient.read(datagram)
+    hello
   end
 
   describe "DTLS-Fuzzer specification" do

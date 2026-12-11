@@ -34,22 +34,22 @@ edited by hand as tests are written.
 
 ## Summary
 
-| Prefix | Rows | todo | later | skipped |
-| --- | --- | --- | --- | --- |
-| WP | 11 | 10 | 0 | 1 |
-| IT | 8 | 7 | 0 | 1 |
-| PI | 130 | 113 | 10 | 7 |
-| PT | 4 | 2 | 0 | 2 |
-| OS | 30 | 23 | 2 | 5 |
-| BG | 33 | 27 | 3 | 3 |
-| MB | 86 | 26 | 28 | 32 |
-| WS | 1 | 1 | 0 | 0 |
-| DF | 7 | 6 | 0 | 1 |
-| OT | 6 | 6 | 0 | 0 |
-| HE | 21 | 21 | 0 | 0 |
-| **All** | **337** | **242** | **43** | **52** |
+| Prefix | Rows | green | red | todo | later | skipped |
+| --- | --- | --- | --- | --- | --- | --- |
+| WP | 11 | 0 | 0 | 10 | 0 | 1 |
+| IT | 8 | 2 | 0 | 5 | 0 | 1 |
+| PI | 130 | 49 | 0 | 64 | 10 | 7 |
+| PT | 4 | 0 | 0 | 2 | 0 | 2 |
+| OS | 30 | 0 | 0 | 23 | 2 | 5 |
+| BG | 33 | 2 | 0 | 25 | 3 | 3 |
+| MB | 86 | 0 | 0 | 26 | 28 | 32 |
+| WS | 1 | 0 | 0 | 1 | 0 | 0 |
+| DF | 7 | 0 | 0 | 6 | 0 | 1 |
+| OT | 6 | 0 | 0 | 6 | 0 | 0 |
+| HE | 21 | 0 | 0 | 21 | 0 | 0 |
+| **All** | **337** | **53** | **0** | **189** | **43** | **52** |
 
-`todo` rows by phase: phase 2: 54, phase 3: 30, phase 4: 41, phase 5: 63, phase 6: 28, phase 7: 15, phase 8: 11.
+`todo` rows by phase: phase 3: 30, phase 4: 42, phase 5: 63, phase 6: 28, phase 7: 15, phase 8: 11.
 
 ## WP: Project Wycheproof
 
@@ -76,66 +76,66 @@ edited by hand as tests are written.
 | IT-03 | Key block, 104 bytes | 3 | `crypto/prf_test.exs` | todo | The suite is CBC, so only the PRF output is used, not the split into keys |
 | IT-04 | Client Finished verify_data over the transcript | 3 | `crypto/prf_test.exs` | todo |  |
 | IT-05 | Server Finished verify_data over the transcript | 3 | `crypto/prf_test.exs` | todo |  |
-| IT-06 | Decode the ClientHello body | 2 | `handshake/messages_test.exs` | todo | TLS framing: only the message bodies match DTLS |
-| IT-07 | Decode the Certificate, ServerKeyExchange and ClientKeyExchange bodies | 2 | `handshake/messages_test.exs` | todo |  |
+| IT-06 | Decode the ClientHello body | 2 | `handshake/messages_test.exs` | green | TLS framing: only the message bodies match DTLS. Adapted: an empty cookie is added to turn the TLS ClientHello into a DTLS one |
+| IT-07 | Decode the Certificate, ServerKeyExchange and ClientKeyExchange bodies | 2 | `handshake/messages_test.exs` | green |  |
 | IT-08 | Record protection (AES-128-CBC-SHA) |  |  | skipped | CBC is never supported |
 
 ## PI: Pion DTLS
 
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| PI-01 | pkg/protocol/recordlayer/header_test.go: TestFixedRecordCodec | 2 | `record_test.exs` | todo |  |
-| PI-02 | pkg/protocol/recordlayer/header_test.go: TestFixedRecordRejectsInvalidInputs | 2 | `record_test.exs` | todo |  |
-| PI-03 | pkg/protocol/recordlayer/header_test.go: FuzzRecordLayer_MarshalScan_RoundTrip | 2 | `record_test.exs` | todo | Property test |
-| PI-04 | pkg/protocol/recordlayer/header_test.go: FuzzRecordLayer_UnpackDatagram_RoundTrip | 2 | `record_test.exs` | todo | Property test |
+| PI-01 | pkg/protocol/recordlayer/header_test.go: TestFixedRecordCodec | 2 | `record_test.exs` | green | The Connection ID half waits for Connection ID |
+| PI-02 | pkg/protocol/recordlayer/header_test.go: TestFixedRecordRejectsInvalidInputs | 2 | `record_test.exs` | green | The Connection ID mutations wait for Connection ID |
+| PI-03 | pkg/protocol/recordlayer/header_test.go: FuzzRecordLayer_MarshalScan_RoundTrip | 2 | `record_test.exs` | green | Property test |
+| PI-04 | pkg/protocol/recordlayer/header_test.go: FuzzRecordLayer_UnpackDatagram_RoundTrip | 2 | `record_test.exs` | green | Property test |
 | PI-05 | pkg/protocol/recordlayer/header_test.go: FuzzHeaderCIDUnmarshal |  |  | later | Connection ID |
-| PI-06 | pkg/protocol/recordlayer/recordlayer_test.go: TestUDPDecode | 2 | `record_test.exs` | todo |  |
-| PI-07 | pkg/protocol/recordlayer/recordlayer_test.go: TestUnpackDatagramMixedFixedRecords | 2 | `record_test.exs` | todo |  |
-| PI-08 | pkg/protocol/recordlayer/recordlayer_test.go: TestUnpackDatagramTargetVersion12RejectsUnified | 2 | `record_test.exs` | todo | DTLS 1.3 header bytes must be rejected |
-| PI-09 | pkg/protocol/recordlayer/recordlayer_test.go: FuzzUnpackDatagram_No_Panics | 2 | `record_test.exs` | todo | Property test |
+| PI-06 | pkg/protocol/recordlayer/recordlayer_test.go: TestUDPDecode | 2 | `record_test.exs` | green |  |
+| PI-07 | pkg/protocol/recordlayer/recordlayer_test.go: TestUnpackDatagramMixedFixedRecords | 2 | `record_test.exs` | green | Adapted: no Connection ID, so the type 25 record ends the split |
+| PI-08 | pkg/protocol/recordlayer/recordlayer_test.go: TestUnpackDatagramTargetVersion12RejectsUnified | 2 | `record_test.exs` | green | DTLS 1.3 header bytes must be rejected. The DTLS 1.3 record is built by hand |
+| PI-09 | pkg/protocol/recordlayer/recordlayer_test.go: FuzzUnpackDatagram_No_Panics | 2 | `record_test.exs` | green | Property test |
 | PI-10 | pkg/protocol/recordlayer/recordlayer_test.go: TestUnpackDatagramVersion12RequiresCIDAfterEpochZero |  |  | later | Connection ID |
-| PI-11 | pkg/protocol/handshake/handshake_test.go: TestHandshakeMessage | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-12 | pkg/protocol/handshake/handshake_test.go: TestHandshakeMessageDispatch | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-13 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHello | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-14 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHelloSessionID | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-15 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHello_SessionIDTooLong | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-16 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHello_CompressionMethodsTooLong | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-17 | pkg/protocol/handshake/message_client_key_exchange_test.go: TestHandshakeMessageClientKeyExchange | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-18 | pkg/protocol/handshake/message_client_key_exchange_test.go: TestHandshakeMessageClientKeyExchange_PublicKeyTooLong | 2 | `handshake/messages_test.exs` | todo |  |
+| PI-11 | pkg/protocol/handshake/handshake_test.go: TestHandshakeMessage | 2 | `handshake/messages_test.exs` | green |  |
+| PI-12 | pkg/protocol/handshake/handshake_test.go: TestHandshakeMessageDispatch | 2 | `handshake/messages_test.exs` | green | DTLS 1.2 cases only |
+| PI-13 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHello | 2 | `handshake/messages_test.exs` | green |  |
+| PI-14 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHelloSessionID | 2 | `handshake/messages_test.exs` | green |  |
+| PI-15 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHello_SessionIDTooLong | 2 | `handshake/messages_test.exs` | green |  |
+| PI-16 | pkg/protocol/handshake/message_client_hello_test.go: TestHandshakeMessageClientHello_CompressionMethodsTooLong | 2 | `handshake/messages_test.exs` | green |  |
+| PI-17 | pkg/protocol/handshake/message_client_key_exchange_test.go: TestHandshakeMessageClientKeyExchange | 2 | `handshake/messages_test.exs` | green |  |
+| PI-18 | pkg/protocol/handshake/message_client_key_exchange_test.go: TestHandshakeMessageClientKeyExchange_PublicKeyTooLong | 2 | `handshake/messages_test.exs` | green |  |
 | PI-19 | pkg/protocol/handshake/message_client_key_exchange_test.go: TestHandshakeMessageClientKeyExchange_ECDHEPSK |  |  | later | PSK |
-| PI-20 | pkg/protocol/handshake/message_certificate_verify_test.go: TestHandshakeMessageCertificateVerify | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-21 | pkg/protocol/handshake/message_certificate_verify_test.go: TestHandshakeMessageCertificateVerifyPSS | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-22 | pkg/protocol/handshake/message_certificate_verify_test.go: TestHandshakeMessageCertificateVerify_InvalidAlgorithmValue | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-23 | pkg/protocol/handshake/message_finished_test.go: TestHandshakeMessageFinished | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-24 | pkg/protocol/handshake/message_hello_verify_request_test.go: TestHandshakeMessageHelloVerifyRequest | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-25 | pkg/protocol/handshake/message_server_hello_done_test.go: TestHandshakeMessageServerHelloDone | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-26 | pkg/protocol/handshake/message_server_hello_test.go: TestHandshakeMessageServerHello | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-27 | pkg/protocol/handshake/message_server_hello_test.go: TestHandshakeMessageServerHelloSessionID | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-28 | pkg/protocol/handshake/message_server_hello_test.go: TestHandshakeMessageServerHello_SessionIDTooLong | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-29 | pkg/protocol/handshake/message_server_hello_test.go: TestMessageServerHelloExtensionFramingErrorIsClassified | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-30 | pkg/protocol/handshake/message_server_hello_test.go: TestExtensionMessagesRejectMismatchedPayloadSize | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-31 | pkg/protocol/handshake/message_server_key_exchange_test.go: TestHandshakeMessageServerKeyExchange | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-32 | pkg/protocol/handshake/message_server_key_exchange_test.go: TestHandshakeMessageServerKeyExchangeUnmarshalErrors | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-33 | pkg/protocol/handshake/dtls12/message_certificate_test.go: TestHandshakeMessageCertificate | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-34 | pkg/protocol/handshake/dtls12/message_certificate_test.go: TestEmptyHandshakeMessageCertificate | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-35 | pkg/protocol/handshake/dtls12/message_certificate_request_test.go: TestHandshakeMessageCertificateRequest | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-36 | pkg/protocol/handshake/dtls12/message_certificate_request_test.go: TestHandshakeMessageCertificateRequest_SkipsUnknownAlgorithms | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-37 | pkg/protocol/handshake/dtls12/message_certificate_request_test.go: TestHandshakeMessageCertificateRequest_CertificateTypesTooLong | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-38 | pkg/protocol/handshake/fuzz_test.go: FuzzDtlsHandshake | 2 | `handshake/messages_test.exs` | todo | Property test |
-| PI-39 | pkg/protocol/alert/alert_test.go: TestAlert | 2 | `alert_test.exs` | todo |  |
-| PI-40 | pkg/protocol/change_cipher_spec_test.go: TestChangeCipherSpecRoundTrip | 2 | `record_test.exs` | todo |  |
-| PI-41 | pkg/protocol/change_cipher_spec_test.go: TestChangeCipherSpecInvalid | 2 | `record_test.exs` | todo |  |
-| PI-42 | pkg/protocol/version_test.go: TestVersionMinorMajor | 2 | `record_test.exs` | todo |  |
-| PI-43 | pkg/protocol/version_test.go: TestVersionFromBytes | 2 | `record_test.exs` | todo |  |
-| PI-44 | pkg/protocol/compression_method_test.go: TestDecodeCompressionMethods | 2 | `handshake/messages_test.exs` | todo |  |
-| PI-45 | pkg/protocol/extension/dtls12/extensions_test.go: TestExtensionPayloads | 2 | `handshake/extensions_test.exs` | todo | Only the extensions we read; cases for others check that they are skipped |
-| PI-46 | pkg/protocol/extension/dtls12/extensions_test.go: TestExtensionPayloadErrors | 2 | `handshake/extensions_test.exs` | todo |  |
-| PI-47 | pkg/protocol/extension/dtls12/extensions_test.go: FuzzPayloadUnmarshal | 2 | `handshake/extensions_test.exs` | todo | Property test |
-| PI-48 | pkg/protocol/extension/raw_test.go: TestRawListRoundTrip | 2 | `handshake/extensions_test.exs` | todo |  |
-| PI-49 | pkg/protocol/extension/raw_test.go: TestParseListErrors | 2 | `handshake/extensions_test.exs` | todo |  |
-| PI-50 | pkg/protocol/extension/fuzz_test.go: FuzzExtensionSupportedGroupsUnmarshal | 2 | `handshake/extensions_test.exs` | todo | Property test |
-| PI-51 | pkg/protocol/extension/fuzz_test.go: FuzzExtensionSupportedPointFormatsUnmarshal | 2 | `handshake/extensions_test.exs` | todo | Property test |
-| PI-52 | pkg/protocol/extension/fuzz_test.go: FuzzRenegotiationInfoUnmarshal | 2 | `handshake/extensions_test.exs` | todo | Property test |
+| PI-20 | pkg/protocol/handshake/message_certificate_verify_test.go: TestHandshakeMessageCertificateVerify | 2 | `handshake/messages_test.exs` | green |  |
+| PI-21 | pkg/protocol/handshake/message_certificate_verify_test.go: TestHandshakeMessageCertificateVerifyPSS | 2 | `handshake/messages_test.exs` | green |  |
+| PI-22 | pkg/protocol/handshake/message_certificate_verify_test.go: TestHandshakeMessageCertificateVerify_InvalidAlgorithmValue | 2 | `handshake/messages_test.exs` | green | Adapted: our scheme is one value, so the PSS hash mismatch case can't be built |
+| PI-23 | pkg/protocol/handshake/message_finished_test.go: TestHandshakeMessageFinished | 2 | `handshake/messages_test.exs` | green |  |
+| PI-24 | pkg/protocol/handshake/message_hello_verify_request_test.go: TestHandshakeMessageHelloVerifyRequest | 2 | `handshake/messages_test.exs` | green |  |
+| PI-25 | pkg/protocol/handshake/message_server_hello_done_test.go: TestHandshakeMessageServerHelloDone | 2 | `handshake/messages_test.exs` | green |  |
+| PI-26 | pkg/protocol/handshake/message_server_hello_test.go: TestHandshakeMessageServerHello | 2 | `handshake/messages_test.exs` | green |  |
+| PI-27 | pkg/protocol/handshake/message_server_hello_test.go: TestHandshakeMessageServerHelloSessionID | 2 | `handshake/messages_test.exs` | green |  |
+| PI-28 | pkg/protocol/handshake/message_server_hello_test.go: TestHandshakeMessageServerHello_SessionIDTooLong | 2 | `handshake/messages_test.exs` | green |  |
+| PI-29 | pkg/protocol/handshake/message_server_hello_test.go: TestMessageServerHelloExtensionFramingErrorIsClassified | 2 | `handshake/messages_test.exs` | green |  |
+| PI-30 | pkg/protocol/handshake/message_server_hello_test.go: TestExtensionMessagesRejectMismatchedPayloadSize | 2 | `handshake/messages_test.exs` | green | Adapted: an extension too large for its length field |
+| PI-31 | pkg/protocol/handshake/message_server_key_exchange_test.go: TestHandshakeMessageServerKeyExchange | 2 | `handshake/messages_test.exs` | green |  |
+| PI-32 | pkg/protocol/handshake/message_server_key_exchange_test.go: TestHandshakeMessageServerKeyExchangeUnmarshalErrors | 2 | `handshake/messages_test.exs` | green | ECDHE cases; the PSK ones wait for PSK |
+| PI-33 | pkg/protocol/handshake/dtls12/message_certificate_test.go: TestHandshakeMessageCertificate | 2 | `handshake/messages_test.exs` | green |  |
+| PI-34 | pkg/protocol/handshake/dtls12/message_certificate_test.go: TestEmptyHandshakeMessageCertificate | 2 | `handshake/messages_test.exs` | green |  |
+| PI-35 | pkg/protocol/handshake/dtls12/message_certificate_request_test.go: TestHandshakeMessageCertificateRequest | 2 | `handshake/messages_test.exs` | green |  |
+| PI-36 | pkg/protocol/handshake/dtls12/message_certificate_request_test.go: TestHandshakeMessageCertificateRequest_SkipsUnknownAlgorithms | 2 | `handshake/messages_test.exs` | green | Adapted: unknown schemes keep their number instead of being dropped |
+| PI-37 | pkg/protocol/handshake/dtls12/message_certificate_request_test.go: TestHandshakeMessageCertificateRequest_CertificateTypesTooLong | 2 | `handshake/messages_test.exs` | green |  |
+| PI-38 | pkg/protocol/handshake/fuzz_test.go: FuzzDtlsHandshake | 2 | `handshake/messages_test.exs` | green | Property test |
+| PI-39 | pkg/protocol/alert/alert_test.go: TestAlert | 2 | `alert_test.exs` | green |  |
+| PI-40 | pkg/protocol/change_cipher_spec_test.go: TestChangeCipherSpecRoundTrip | 2 | `record_test.exs` | green |  |
+| PI-41 | pkg/protocol/change_cipher_spec_test.go: TestChangeCipherSpecInvalid | 2 | `record_test.exs` | green |  |
+| PI-42 | pkg/protocol/version_test.go: TestVersionMinorMajor | 2 | `record_test.exs` | green |  |
+| PI-43 | pkg/protocol/version_test.go: TestVersionFromBytes | 2 | `record_test.exs` | green |  |
+| PI-44 | pkg/protocol/compression_method_test.go: TestDecodeCompressionMethods | 2 | `handshake/messages_test.exs` | green |  |
+| PI-45 | pkg/protocol/extension/dtls12/extensions_test.go: TestExtensionPayloads | 2 | `handshake/extensions_test.exs` | green | Only the extensions we read; cases for others check that they are skipped. Adapted for renegotiation_info: we read the whole opaque vector |
+| PI-46 | pkg/protocol/extension/dtls12/extensions_test.go: TestExtensionPayloadErrors | 2 | `handshake/extensions_test.exs` | green |  |
+| PI-47 | pkg/protocol/extension/dtls12/extensions_test.go: FuzzPayloadUnmarshal | 2 | `handshake/extensions_test.exs` | green | Property test |
+| PI-48 | pkg/protocol/extension/raw_test.go: TestRawListRoundTrip | 2 | `handshake/extensions_test.exs` | green |  |
+| PI-49 | pkg/protocol/extension/raw_test.go: TestParseListErrors | 2 | `handshake/extensions_test.exs` | green |  |
+| PI-50 | pkg/protocol/extension/fuzz_test.go: FuzzExtensionSupportedGroupsUnmarshal | 2 | `handshake/extensions_test.exs` | green | Property test |
+| PI-51 | pkg/protocol/extension/fuzz_test.go: FuzzExtensionSupportedPointFormatsUnmarshal | 2 | `handshake/extensions_test.exs` | green | Property test |
+| PI-52 | pkg/protocol/extension/fuzz_test.go: FuzzRenegotiationInfoUnmarshal | 2 | `handshake/extensions_test.exs` | green | Property test |
 | PI-53 | pkg/protocol/extension/fuzz_test.go: FuzzALPNUnmarshal, FuzzServerNameUnmarshal |  |  | later | ALPN and SNI |
 | PI-54 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret | 3 | `crypto/prf_test.exs` | todo |  |
 | PI-55 | pkg/crypto/prf/prf_test.go: TestPreMasterSecret_InvalidCurve | 3 | `crypto/key_exchange_test.exs` | todo |  |
@@ -280,8 +280,8 @@ edited by hand as tests are written.
 | BG-15 | dtls_tests.go: DTLS-FragmentWindow-UpperLimit-Discard-Server-TLS12 | 5 | `handshake/reassembly_test.exs` | todo | Fragments too far ahead are discarded |
 | BG-16 | change_cipher_spec_tests.go: KeyChangeWithBufferedMessages-DTLS | 4 | `handshake/server_test.exs` | todo | Server |
 | BG-17 | change_cipher_spec_tests.go: StrayChangeCipherSpec | 6 | `handshake/server_test.exs` | todo | Run with our server |
-| BG-18 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-1 | 2 | `record_test.exs` | todo |  |
-| BG-19 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-2 | 2 | `record_test.exs` | todo |  |
+| BG-18 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-1 | 2 | `record_test.exs` | green |  |
+| BG-19 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-2 | 2 | `record_test.exs` | green |  |
 | BG-20 | version_tests.go: NoSupportedVersions-DTLS | 4 | `handshake/server_test.exs` | todo |  |
 | BG-21 | version_tests.go: MinorVersionTolerance-DTLS | 4 | `handshake/server_test.exs` | todo |  |
 | BG-22 | version_tests.go: MajorVersionTolerance-DTLS | 4 | `handshake/server_test.exs` | todo |  |
@@ -440,5 +440,5 @@ edited by hand as tests are written.
 | HE-17 | info/1: suite, curve, client certificate | 6 | `he_dtls_test.exs` | todo |  |
 | HE-18 | Retransmission: 1 s doubling to 60 s, {:timer, ms} and {:timer, :cancel} actions | 5 | `scenarios/retransmit_test.exs` | todo |  |
 | HE-19 | Every datagram fits max_datagram_size | 5 | `flight_test.exs` | todo |  |
-| HE-20 | Decode any bytes without crashing: datagram entry point | 2 | `record_test.exs` | todo | Property test |
+| HE-20 | Decode any bytes without crashing: datagram entry point | 4 | `record_test.exs` | todo | Property test. Codec half done in phase 2 (record_test.exs); the rest needs handle_datagram/2 |
 | HE-21 | Fragment a flight at every byte boundary and reassemble | 5 | `handshake/reassembly_test.exs` | todo | Property test |
