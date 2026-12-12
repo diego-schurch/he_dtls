@@ -38,18 +38,18 @@ edited by hand as tests are written.
 | --- | --- | --- | --- | --- | --- | --- |
 | WP | 11 | 10 | 0 | 0 | 0 | 1 |
 | IT | 8 | 7 | 0 | 0 | 0 | 1 |
-| PI | 130 | 95 | 0 | 15 | 10 | 10 |
+| PI | 130 | 109 | 0 | 0 | 10 | 11 |
 | PT | 4 | 2 | 0 | 0 | 0 | 2 |
-| OS | 30 | 19 | 0 | 4 | 2 | 5 |
-| BG | 33 | 20 | 0 | 3 | 4 | 6 |
-| MB | 86 | 13 | 0 | 12 | 29 | 32 |
+| OS | 30 | 23 | 0 | 0 | 2 | 5 |
+| BG | 33 | 22 | 0 | 1 | 4 | 6 |
+| MB | 86 | 19 | 0 | 7 | 28 | 32 |
 | WS | 1 | 1 | 0 | 0 | 0 | 0 |
-| DF | 7 | 2 | 0 | 4 | 0 | 1 |
-| OT | 6 | 2 | 0 | 4 | 0 | 0 |
-| HE | 21 | 15 | 0 | 6 | 0 | 0 |
-| **All** | **337** | **186** | **0** | **48** | **45** | **58** |
+| DF | 7 | 4 | 0 | 2 | 0 | 1 |
+| OT | 6 | 5 | 0 | 1 | 0 | 0 |
+| HE | 21 | 21 | 0 | 0 | 0 | 0 |
+| **All** | **337** | **223** | **0** | **11** | **44** | **59** |
 
-`todo` rows by phase: phase 6: 28, phase 7: 9, phase 8: 11.
+`todo` rows by phase: phase 8: 11.
 
 ## WP: Project Wycheproof
 
@@ -156,9 +156,9 @@ edited by hand as tests are written.
 | PI-70 | internal/handshakecrypto/crypto_test.go: TestRSAPSSSignatureVerification | 3 | `crypto/signature_test.exs` | green |  |
 | PI-71 | internal/handshakecrypto/crypto_test.go: TestRSAPSSVsPKCS1v15 | 3 | `crypto/signature_test.exs` | green |  |
 | PI-72 | internal/handshakecrypto/crypto_test.go: TestRSAPSSRSAEVariants | 3 | `crypto/signature_test.exs` | green |  |
-| PI-73 | internal/handshakecrypto/crypto_test.go: TestCertificateVerifyVersionSchemes | 7 | `client_auth_test.exs` | todo | Only the DTLS 1.2 cases |
-| PI-74 | internal/handshakecrypto/crypto_test.go: TestValidateCertificateSignatureAlgorithms | 7 | `client_auth_test.exs` | todo |  |
-| PI-75 | internal/handshakecrypto/crypto_test.go: TestCertificateOIDValidation | 7 | `client_auth_test.exs` | todo |  |
+| PI-73 | internal/handshakecrypto/crypto_test.go: TestCertificateVerifyVersionSchemes | 7 | `client_auth_test.exs` | green | Only the DTLS 1.2 cases. SHA-224 and SHA-1 aren't offered, so they are refused |
+| PI-74 | internal/handshakecrypto/crypto_test.go: TestValidateCertificateSignatureAlgorithms | 7 | `client_auth_test.exs` | skipped | Checks a server chain's signature algorithms: the client's job |
+| PI-75 | internal/handshakecrypto/crypto_test.go: TestCertificateOIDValidation | 7 | `client_auth_test.exs` | green |  |
 | PI-76 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzGCM_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
 | PI-77 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzGCM_Bidirectional_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
 | PI-78 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
@@ -184,24 +184,24 @@ edited by hand as tests are written.
 | PI-98 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullRejectsSequenceOverflow | 5 | `handshake/reassembly_test.exs` | green |  |
 | PI-99 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullValidatesMetadataAndHeader | 5 | `handshake/reassembly_test.exs` | skipped | Reassembly builds the whole message itself, so header and stored fields can't disagree |
 | PI-100 | internal/flight/flight12/curves_test.go: TestServerSelectsClassicalCurveFromClientGroups | 4 | `handshake/server_test.exs` | green |  |
-| PI-101 | internal/flight/flight12/flight4handler_test.go: TestFlight4_Process_CertificateVerify | 7 | `client_auth_test.exs` | todo |  |
+| PI-101 | internal/flight/flight12/flight4handler_test.go: TestFlight4_Process_CertificateVerify | 7 | `client_auth_test.exs` | green |  |
 | PI-102 | internal/handshake/fsm_test.go: TestHandshakeFSMRetransmitTimeout | 5 | `scenarios/retransmit_test.exs` | green |  |
 | PI-103 | internal/handshake/fsm_test.go: TestHandshakeFSMWaitCancellationResetsRetransmitInterval | 5 | `scenarios/retransmit_test.exs` | skipped | One waiting flight; nothing to reset |
 | PI-104 | internal/negotiation/negotiation_test.go: TestRecordWirePreservesExactClientHello | 4 | `handshake/server_test.exs` | green | The transcript uses the exact ClientHello bytes |
 | PI-105 | internal/negotiation/negotiation_test.go: TestRecordWireRejectsWrongHandshakeType | 4 | `handshake/server_test.exs` | green | We send unexpected_message, Pion decode_error |
 | PI-106 | handshaker_test.go: TestHandshaker | 4 | `handshake/server_test.exs` | green | Full handshake between two in-memory peers; ours uses the scripted client |
-| PI-107 | state_test.go: TestStateRejectsDTLS12EpochOverflow | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-108 | conn_test.go: TestMarshalRecordContentEnforcesPlaintextLimit | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-109 | conn_test.go: TestSequenceNumberOverflow | 6 | `scenarios/records_test.exs` | todo | Our :sequence_exhausted |
-| PI-110 | conn_test.go: TestSealRecordContentAcceptsMaximumContent | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-111 | conn_test.go: TestOpenCiphertextRecordRejectsInvalidRecords | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-112 | conn_test.go: TestAlertLevelsByVersion | 6 | `alert_test.exs` | todo | Only the DTLS 1.2 cases |
+| PI-107 | state_test.go: TestStateRejectsDTLS12EpochOverflow | 6 | `scenarios/records_test.exs` | green | In our terms: epochs other than 0 and 1 are dropped |
+| PI-108 | conn_test.go: TestMarshalRecordContentEnforcesPlaintextLimit | 6 | `scenarios/records_test.exs` | green |  |
+| PI-109 | conn_test.go: TestSequenceNumberOverflow | 6 | `scenarios/records_test.exs` | green | Our :sequence_exhausted |
+| PI-110 | conn_test.go: TestSealRecordContentAcceptsMaximumContent | 6 | `scenarios/records_test.exs` | green |  |
+| PI-111 | conn_test.go: TestOpenCiphertextRecordRejectsInvalidRecords | 6 | `scenarios/records_test.exs` | green |  |
+| PI-112 | conn_test.go: TestAlertLevelsByVersion | 6 | `alert_test.exs` | green | Only the DTLS 1.2 cases. Fatal closes; close_notify closes at either level; other warnings are ignored |
 | PI-113 | conn_test.go: TestReplayMarkerUsesReceivedEpoch | 5 | `replay_window_test.exs` | green |  |
-| PI-114 | conn_test.go: TestDiscardMalformedDatagrams | 6 | `scenarios/records_test.exs` | todo |  |
+| PI-114 | conn_test.go: TestDiscardMalformedDatagrams | 6 | `scenarios/records_test.exs` | green |  |
 | PI-115 | conn_test.go: TestEmptyHandshakeRecordIsIgnored | 5 | `handshake/reassembly_test.exs` | green | Reassembly ignores empty records; the replay window still marks them, which is harmless |
-| PI-116 | conn_test.go: TestDTLS12DiscardsACK | 6 | `scenarios/records_test.exs` | todo | An ACK record (DTLS 1.3) is dropped |
-| PI-117 | conn_test.go: TestReadReturnsDataReceivedBeforeCloseNotify | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-118 | conn_test.go: TestReadDropsQueuedDataAfterFatalAlert | 6 | `scenarios/records_test.exs` | todo |  |
+| PI-116 | conn_test.go: TestDTLS12DiscardsACK | 6 | `scenarios/records_test.exs` | green | An ACK record (DTLS 1.3) is dropped |
+| PI-117 | conn_test.go: TestReadReturnsDataReceivedBeforeCloseNotify | 6 | `scenarios/records_test.exs` | green |  |
+| PI-118 | conn_test.go: TestReadDropsQueuedDataAfterFatalAlert | 6 | `scenarios/records_test.exs` | green | Differs: data that came before a fatal alert is still delivered (no queue); nothing after it is read |
 | PI-119 | conn_test.go: TestFragmentBuffer_Retransmission | 5 | `handshake/reassembly_test.exs` | green |  |
 | PI-120 | conn_test.go: the other 57 tests |  |  | skipped | DTLS 1.3, Connection ID, early data, key update, or Go net.Conn behaviour (deadlines, non-blocking writes); OTP interop and Heliostat end-to-end tests cover the connection as a whole |
 | PI-121 | Other tests in the files above not listed |  |  | skipped | Go API details (MarshalTo byte counts, hooks, String methods) or DTLS 1.3 variants |
@@ -213,7 +213,7 @@ edited by hand as tests are written.
 | PI-127 | pkg/protocol/extension/alpn_test.go |  |  | later | ALPN |
 | PI-128 | X25519MLKEM768 tests (prf, elliptic, curves) |  |  | skipped | Post-quantum hybrid groups are not planned |
 | PI-129 | bench_test.go, fuzz_test.go (connection fuzzing), errors_*, options_test.go, receive_buffer_size_test.go, sync_test.go, certificate_test.go: TestGetCertificate |  |  | skipped | Go benchmarks and API; our datagram fuzzing is HE rows |
-| PI-130 | certificate_test.go: TestClientCertificateSignatureSchemes | 7 | `client_auth_test.exs` | todo |  |
+| PI-130 | certificate_test.go: TestClientCertificateSignatureSchemes | 7 | `client_auth_test.exs` | green | From the server's side: ECDSA and RSA client certificates, PKCS#1 and PSS |
 
 ## PT: Pion transport (replay detector)
 
@@ -246,18 +246,18 @@ edited by hand as tests are written.
 | OS-16 | dtlstest.c: test_just_finished | 4 | `handshake/server_test.exs` | green | Finished as the first message: unexpected_message |
 | OS-17 | dtlstest.c: test_dtls_unprocessed | 5 | `scenarios/reorder_test.exs` | green | Records from a future epoch before the keys exist |
 | OS-18 | dtlstest.c: test_dtls_drop_records_dtls1 | 5 | `scenarios/lossy_network_test.exs` | green | Drop each handshake record in turn |
-| OS-19 | dtlstest.c: test_dtls_duplicate_records | 6 | `scenarios/records_test.exs` | todo |  |
+| OS-19 | dtlstest.c: test_dtls_duplicate_records | 6 | `scenarios/records_test.exs` | green |  |
 | OS-20 | dtlstest.c: test_swap_records_dtls1 (case 0) | 5 | `scenarios/reorder_test.exs` | green | Server receives a next-epoch record early |
 | OS-21 | dtlstest.c: test_swap_records_dtls1 (cases 1-3) |  |  | later | Client role |
-| OS-22 | dtlstest.c: test_duplicate_app_data_dtls1 | 6 | `scenarios/records_test.exs` | todo |  |
-| OS-23 | dtlstest.c: test_seq_num_wrap | 6 | `replay_window_test.exs` | todo | Only the cases that apply to 48-bit DTLS 1.2 sequence numbers |
+| OS-22 | dtlstest.c: test_duplicate_app_data_dtls1 | 6 | `scenarios/records_test.exs` | green |  |
+| OS-23 | dtlstest.c: test_seq_num_wrap | 6 | `replay_window_test.exs` | green | Only the cases that apply to 48-bit DTLS 1.2 sequence numbers |
 | OS-24 | dtlstest.c: test_dtls_server_retransmit | 5 | `scenarios/retransmit_test.exs` | green | Server driven only by timeouts, 256-byte MTU |
 | OS-25 | dtlstest.c: test_dtls_client_retransmit, test_dtls_connect_state_after_client_hello |  |  | later | Client role |
 | OS-26 | dtlstest.c: test_cookie_ctx_switch, test_dtls_fragment_write_retry |  |  | skipped | OpenSSL API (SSL_CTX switching, BIO write retries) |
 | OS-27 | dtlstest.c: all *_dtls13 tests |  |  | skipped | DTLS 1.3 |
 | OS-28 | dtls_mtu_test.c: run_mtu_tests | 5 | `flight_test.exs` | green | Every datagram fits the configured size, for each AEAD suite |
 | OS-29 | dtls_mtu_test.c: test_server_mtu_larger_than_max_fragment_length |  |  | skipped | max_fragment_length extension is not planned |
-| OS-30 | recordlentest.c: test_dtls12_short_aead_record | 6 | `scenarios/records_test.exs` | todo | A record too short to hold the AEAD tag is dropped |
+| OS-30 | recordlentest.c: test_dtls12_short_aead_record | 6 | `scenarios/records_test.exs` | green | A record too short to hold the AEAD tag is dropped |
 
 ## BG: BoringSSL BoGo (`ssl/test/runner`)
 
@@ -279,14 +279,14 @@ edited by hand as tests are written.
 | BG-14 | dtls_tests.go: MixCompleteMessageWithFragments-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | green |  |
 | BG-15 | dtls_tests.go: DTLS-FragmentWindow-UpperLimit-Discard-Server-TLS12 | 5 | `handshake/reassembly_test.exs` | green | Fragments too far ahead are discarded |
 | BG-16 | change_cipher_spec_tests.go: KeyChangeWithBufferedMessages-DTLS | 4 | `handshake/server_test.exs` | green | Server. Fails at the early ChangeCipherSpec for now; recheck the buffered-message rule in phase 5. Rechecked in phase 5: an early ChangeCipherSpec is now kept, and the plaintext Finished fails it |
-| BG-17 | change_cipher_spec_tests.go: StrayChangeCipherSpec | 6 | `handshake/server_test.exs` | todo | Run with our server |
+| BG-17 | change_cipher_spec_tests.go: StrayChangeCipherSpec | 6 | `handshake/server_test.exs` | green | Run with our server |
 | BG-18 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-1 | 2 | `record_test.exs` | green |  |
 | BG-19 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-2 | 2 | `record_test.exs` | green |  |
 | BG-20 | version_tests.go: NoSupportedVersions-DTLS | 4 | `handshake/server_test.exs` | green |  |
 | BG-21 | version_tests.go: MinorVersionTolerance-DTLS | 4 | `handshake/server_test.exs` | green |  |
 | BG-22 | version_tests.go: MajorVersionTolerance-DTLS | 4 | `handshake/server_test.exs` | green |  |
 | BG-23 | version_tests.go: VersionTooLow-DTLS | 4 | `handshake/server_test.exs` | green | DTLS 1.0 clients are refused |
-| BG-24 | renegotiation_tests.go: Renegotiate-DTLS-Server-Forbidden | 6 | `handshake/server_test.exs` | todo | A ClientHello after the handshake is refused |
+| BG-24 | renegotiation_tests.go: Renegotiate-DTLS-Server-Forbidden | 6 | `handshake/server_test.exs` | green | A ClientHello after the handshake is refused. Differs: a no_renegotiation warning, connection kept; BoringSSL's DTLS server fails with unexpected_message |
 | BG-25 | basic_tests.go: LargeMessage-DTLS | 5 | `handshake/reassembly_test.exs` | green |  |
 | BG-26 | basic_tests.go: LargeMessage-Reject-DTLS | 5 | `handshake/reassembly_test.exs` | green | Handshake messages above our limit are refused. Too-large messages are dropped, not fatal as in BoringSSL |
 | BG-27 | dtls_tests.go: DTLS-Retransmit-Client-*, DTLS-Retransmit-PartialProgress-Client*, DTLS-StrayRetransmitFinished-ClientFull, DTLS-FragmentWindow-UpperLimit-Discard-Client-* |  |  | later | Client role |
@@ -340,11 +340,11 @@ edited by hand as tests are written.
 | MB-37 | DTLS fragmenting: 3d, MTU=108, openssl server, DTLS 1.2 (drop=8 delay=8 duplicate=8) |  |  | later | Client role (this case tests the client) |
 | MB-38 | DTLS fragmenting: 3d, MTU=512, openssl client, DTLS 1.2 (drop=8 delay=8 duplicate=8) | 8 | `interop/openssl_client_test.exs` | todo | Interop through LossyPipe (:interop) |
 | MB-39 | DTLS proxy: reference (no faults) | 5 | `scenarios/lossy_network_test.exs` | green |  |
-| MB-40 | DTLS proxy: duplicate every packet (duplicate=1) | 6 | `scenarios/records_test.exs` | todo |  |
+| MB-40 | DTLS proxy: duplicate every packet (duplicate=1) | 6 | `scenarios/records_test.exs` | green |  |
 | MB-41 | DTLS proxy: duplicate every packet, server anti-replay off (duplicate=1) |  |  | skipped | Replay protection cannot be turned off |
-| MB-42 | DTLS proxy: multiple records in same datagram (pack=50) | 6 | `scenarios/records_test.exs` | todo |  |
-| MB-43 | DTLS proxy: multiple records in same datagram, duplicate every packet (pack=50 duplicate=1) | 6 | `scenarios/records_test.exs` | todo |  |
-| MB-44 | DTLS proxy: inject invalid AD record, default badmac_limit (bad_ad=1) | 6 | `scenarios/records_test.exs` | todo |  |
+| MB-42 | DTLS proxy: multiple records in same datagram (pack=50) | 6 | `scenarios/records_test.exs` | green |  |
+| MB-43 | DTLS proxy: multiple records in same datagram, duplicate every packet (pack=50 duplicate=1) | 6 | `scenarios/records_test.exs` | green |  |
+| MB-44 | DTLS proxy: inject invalid AD record, default badmac_limit (bad_ad=1) | 6 | `scenarios/records_test.exs` | green | No bad-MAC counter (phase 1 decision) |
 | MB-45 | DTLS proxy: inject invalid AD record, badmac_limit 1 (bad_ad=1) |  |  | skipped | No bad-MAC limit option: bad records are always dropped |
 | MB-46 | DTLS proxy: inject invalid AD record, badmac_limit 2 (bad_ad=1) |  |  | skipped | No bad-MAC limit option: bad records are always dropped |
 | MB-47 | DTLS proxy: inject invalid AD record, badmac_limit 2, exchanges 2 (bad_ad=1) |  |  | skipped | No bad-MAC limit option: bad records are always dropped |
@@ -359,12 +359,12 @@ edited by hand as tests are written.
 | MB-56 | DTLS reordering: Buffer out-of-order handshake message fragment on client (delay_srv=ServerHello) |  |  | later | Client role (this case tests the client) |
 | MB-57 | DTLS reordering: Buffer out-of-order hs msg before reassembling next (delay_srv=Certificate delay_srv=Certificate) |  |  | later | Client role (this case tests the client) |
 | MB-58 | DTLS reordering: Buffer out-of-order hs msg before reassembling next, free buffered msg (delay_srv=Certificate delay_srv=Certificate) |  |  | later | Client role (this case tests the client) |
-| MB-59 | DTLS reordering: Buffer out-of-order handshake message on server (delay_cli=Certificate) | 7 | `scenarios/reorder_test.exs` | later | Delays the client Certificate: phase 7 |
+| MB-59 | DTLS reordering: Buffer out-of-order handshake message on server (delay_cli=Certificate) | 7 | `scenarios/reorder_test.exs` | green | Delays the client Certificate: phase 7. Back in phase 7: the client's Certificate arriving last |
 | MB-60 | DTLS reordering: Buffer out-of-order CCS message on client (delay_srv=NewSessionTicket) |  |  | later | Client role (this case tests the client) |
 | MB-61 | DTLS reordering: Buffer out-of-order CCS message on server (delay_cli=ClientKeyExchange) | 5 | `scenarios/reorder_test.exs` | green |  |
 | MB-62 | DTLS reordering: Buffer encrypted Finished message (delay_ccs=1) | 5 | `scenarios/reorder_test.exs` | green |  |
 | MB-63 | DTLS reordering: Buffer encrypted Finished message, drop for fragmented NewSessionTicket (delay_srv=NewSessionTicket delay_srv=NewSessionTicket delay_ccs=1) |  |  | later | Session resumption |
-| MB-64 | DTLS proxy: 3d, FS, client auth (drop=5 delay=5 duplicate=5) | 7 | `scenarios/lossy_network_test.exs` | todo |  |
+| MB-64 | DTLS proxy: 3d, FS, client auth (drop=5 delay=5 duplicate=5) | 7 | `scenarios/lossy_network_test.exs` | green |  |
 | MB-65 | DTLS proxy: 3d, FS, ticket (drop=5 delay=5 duplicate=5) |  |  | later | Session resumption |
 | MB-66 | DTLS proxy: 3d, max handshake (FS, ticket + client auth) (drop=5 delay=5 duplicate=5) |  |  | later | Session resumption |
 | MB-67 | DTLS proxy: 3d, max handshake, nbio (drop=5 delay=5 duplicate=5) |  |  | skipped | mbed TLS non-blocking socket mode; HeDTLS has no sockets, the base case covers it |
@@ -399,8 +399,8 @@ edited by hand as tests are written.
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
 | DF-01 | examples/tests/servers/ecdhe: happy path | 4 | `handshake/server_test.exs` | green |  |
-| DF-02 | examples/tests/servers/ecdhe_cert: with a client certificate, then an empty one | 7 | `client_auth_test.exs` | todo |  |
-| DF-03 | Client authentication bypass (JSSE, USENIX 2020): Certificate sent, CertificateVerify skipped | 7 | `client_auth_test.exs` | todo | Must fail with a fatal alert |
+| DF-02 | examples/tests/servers/ecdhe_cert: with a client certificate, then an empty one | 7 | `client_auth_test.exs` | green |  |
+| DF-03 | Client authentication bypass (JSSE, USENIX 2020): Certificate sent, CertificateVerify skipped | 7 | `client_auth_test.exs` | green | Must fail with a fatal alert |
 | DF-04 | Application data before the handshake ends is ignored (self-loops in all_cert_req.dot) | 4 | `handshake/server_test.exs` | green |  |
 | DF-05 | examples/specifications/servers/all_cert_req.dot: every ECDHE state, every input | 8 | `conformance_test.exs` | todo | The ECDHE paths of the expected state machine; anything not in it must fail |
 | DF-06 | Learn our state machine with DTLS-Fuzzer and compare it with the specification | 8 |  | todo | :external |
@@ -411,9 +411,9 @@ edited by hand as tests are written.
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
 | OT-01 | Handshake with each cipher suite and curve | 4 | `interop/otp_client_test.exs` | green | :interop |
-| OT-02 | Application data both ways, up to 2^14 bytes | 6 | `interop/otp_client_test.exs` | todo | :interop |
-| OT-03 | close_notify from either side | 6 | `interop/otp_client_test.exs` | todo | :interop |
-| OT-04 | Client certificate: none, valid, invalid, with verify :optional and :required | 7 | `interop/otp_client_test.exs` | todo | :interop |
+| OT-02 | Application data both ways, up to 2^14 bytes | 6 | `interop/otp_client_test.exs` | green | :interop |
+| OT-03 | close_notify from either side | 6 | `interop/otp_client_test.exs` | green | :interop |
+| OT-04 | Client certificate: none, valid, invalid, with verify :optional and :required | 7 | `interop/otp_client_test.exs` | green | :interop |
 | OT-05 | Handshake through LossyPipe, many seeds | 5 | `interop/otp_client_test.exs` | green | :interop. Drop 1 in 10: OTP's timer doubles to 60 s, so heavier loss can take minutes |
 | OT-06 | OpenSSL s_client handshake and data | 8 | `interop/openssl_client_test.exs` | todo | :interop, only if openssl is installed |
 
@@ -432,12 +432,12 @@ edited by hand as tests are written.
 | HE-09 | Extended master secret used when the client offers it | 4 | `handshake/server_test.exs` | green |  |
 | HE-10 | Empty renegotiation_info answered; renegotiation refused | 4 | `handshake/server_test.exs` | green |  |
 | HE-11 | message_seq after the cookie round-trip | 4 | `handshake/server_test.exs` | green |  |
-| HE-12 | send/2: one record per call, :atomics counter shared by copies of the conn | 6 | `he_dtls_test.exs` | todo |  |
-| HE-13 | send/2: :not_established, :closed, :too_large, :sequence_exhausted | 6 | `he_dtls_test.exs` | todo |  |
-| HE-14 | send/2 from two processes at once: no sequence number repeats | 6 | `he_dtls_test.exs` | todo |  |
-| HE-15 | {:closed, reason} is always the last action, after the alert | 6 | `he_dtls_test.exs` | todo |  |
-| HE-16 | Bad packets return {conn, []} and change nothing | 6 | `scenarios/records_test.exs` | todo |  |
-| HE-17 | info/1: suite, curve, client certificate | 6 | `he_dtls_test.exs` | todo |  |
+| HE-12 | send/2: one record per call, :atomics counter shared by copies of the conn | 6 | `he_dtls_test.exs` | green |  |
+| HE-13 | send/2: :not_established, :closed, :too_large, :sequence_exhausted | 6 | `he_dtls_test.exs` | green |  |
+| HE-14 | send/2 from two processes at once: no sequence number repeats | 6 | `he_dtls_test.exs` | green |  |
+| HE-15 | {:closed, reason} is always the last action, after the alert | 6 | `he_dtls_test.exs` | green |  |
+| HE-16 | Bad packets return {conn, []} and change nothing | 6 | `scenarios/records_test.exs` | green |  |
+| HE-17 | info/1: suite, curve, client certificate | 6 | `he_dtls_test.exs` | green |  |
 | HE-18 | Retransmission: 1 s doubling to 60 s, {:timer, ms} and {:timer, :cancel} actions | 5 | `scenarios/retransmit_test.exs` | green |  |
 | HE-19 | Every datagram fits max_datagram_size | 5 | `flight_test.exs` | green |  |
 | HE-20 | Decode any bytes without crashing: datagram entry point | 4 | `record_test.exs` | green | Property test. Codec half done in phase 2 (record_test.exs); the rest needs handle_datagram/2. handle_datagram/2 half in handshake/server_test.exs |

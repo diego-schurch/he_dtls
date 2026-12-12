@@ -6,9 +6,13 @@ defmodule HeDTLS.Connection do
   messages to the handshake in order, and turns what comes back into
   actions (see `HeDTLS`). Use it through the functions in `HeDTLS`.
 
-  States, in order: `:wait_client_hello`, `:wait_client_key_exchange`,
-  `:wait_change_cipher_spec`, `:wait_finished`, `:established`, and
-  `:closed` from any of them.
+  States, in order: `:wait_client_hello`, `:wait_client_certificate` (only
+  when client certificates are asked for), `:wait_client_key_exchange`,
+  `:wait_certificate_verify` (only after a non-empty client certificate),
+  `:wait_finished`, `:established`, and `:closed` from any of them. The
+  states follow the client's handshake messages; its ChangeCipherSpec is a
+  record of its own, and switches on epoch 1 once both it and the
+  ClientKeyExchange have come, in whichever order.
 
   Bad records are dropped without a word (RFC 6347, section 4.1.2.7): ones
   that fail to decrypt, come from an epoch we can't read, or don't decode.
@@ -46,6 +50,14 @@ defmodule HeDTLS.Connection do
   @handshake_header 12
   @max_plaintext 16_384
 
+  # The states between our first flight and the client's Finished
+  @handshaking [
+    :wait_client_certificate,
+    :wait_client_key_exchange,
+    :wait_certificate_verify,
+    :wait_finished
+  ]
+
   # Epoch 1 records kept while their keys don't exist yet
   @max_early 8
 
@@ -70,8 +82,9 @@ defmodule HeDTLS.Connection do
 
   @type state() ::
           :wait_client_hello
+          | :wait_client_certificate
           | :wait_client_key_exchange
-          | :wait_change_cipher_spec
+          | :wait_certificate_verify
           | :wait_finished
           | :established
           | :closed
@@ -176,7 +189,7 @@ defmodule HeDTLS.Connection do
   """
   @spec handle_timeout(t()) :: {t(), [HeDTLS.action()]}
   def handle_timeout(%__MODULE__{state: state, timeout: timeout} = conn)
-      when state in [:wait_client_key_exchange, :wait_change_cipher_spec, :wait_finished] and
+      when state in @handshaking and
              is_integer(timeout) do
     {conn, sends} = transmit(conn)
     next = min(timeout * 2, conn.config.retransmit[:max])
@@ -254,7 +267,7 @@ defmodule HeDTLS.Connection do
       version: :dtls1_2,
       cipher_suite: handshake && handshake.suite.name,
       group: handshake && handshake.group,
-      client_certificate: nil,
+      client_certificate: handshake && handshake.client_certificate,
       state: state
     }
   end
@@ -280,13 +293,18 @@ defmodule HeDTLS.Connection do
   # handshake waits for the client's keys is kept for later, if there is
   # room.
   #
-  #   readable(%{read_epoch: 0, state: :wait_change_cipher_spec} = conn, %Record{epoch: 1}) #=> {%{conn | early: [record]}, []}
+  #   readable(%{read_epoch: 0, state: :wait_finished} = conn, %Record{epoch: 1}) #=> {%{conn | early: [record]}, []}
   defp readable(%{read_epoch: 0, state: state} = conn, %Record{epoch: 1} = record)
-       when state in [:wait_client_key_exchange, :wait_change_cipher_spec] do
+       when state in @handshaking do
     if length(conn.early) < @max_early,
       do: {%{conn | early: [record | conn.early]}, []},
       else: {conn, []}
   end
+
+  # After the handshake nothing in epoch 0 counts: the client's flight is
+  # done, and its alerts and data come encrypted. Dropped before the replay
+  # window, so they change nothing.
+  defp readable(%{state: :established} = conn, %Record{epoch: 0}), do: {conn, []}
 
   defp readable(conn, record) do
     with {:ok, window} <- Map.fetch(conn.windows, record.epoch),
@@ -328,10 +346,16 @@ defmodule HeDTLS.Connection do
   end
 
   defp content(conn, %Record{type: :change_cipher_spec, epoch: 0, fragment: fragment}) do
-    case {ChangeCipherSpec.decode(fragment), conn.state} do
-      {:ok, :wait_change_cipher_spec} -> switch_read_epoch(conn)
-      {:ok, :wait_client_key_exchange} -> {%{conn | early_change_cipher_spec: true}, []}
-      _ -> {conn, []}
+    # Before the ClientKeyExchange the keys don't exist yet: remember it
+    case {ChangeCipherSpec.decode(fragment), conn.state, conn.read_epoch, conn.pending} do
+      {:ok, state, 0, {_read, _write}} when state in @handshaking ->
+        switch_read_epoch(conn)
+
+      {:ok, state, 0, nil} when state in @handshaking ->
+        {%{conn | early_change_cipher_spec: true}, []}
+
+      _ ->
+        {conn, []}
     end
   end
 
@@ -342,7 +366,10 @@ defmodule HeDTLS.Connection do
        }) do
     case Alert.decode(fragment) do
       {:ok, {_level, :close_notify}} ->
-        closed(conn, :peer_closed)
+        # RFC 5246, 7.2.1: answer with a close_notify of our own
+        {conn, bytes} = alert(conn, :warning, :close_notify)
+        {conn, actions} = closed(conn, :peer_closed)
+        {conn, [{:send, bytes} | actions]}
 
       {:ok, {:fatal, description}} ->
         closed(conn, {:peer_alert, description})
@@ -412,7 +439,7 @@ defmodule HeDTLS.Connection do
           conn = %{
             conn
             | handshake: handshake,
-              state: :wait_client_key_exchange,
+              state: first_wait(handshake),
               write_seq: record.sequence,
               flight: Enum.map(flight, &{:plain, &1}),
               timeout: timeout,
@@ -441,7 +468,7 @@ defmodule HeDTLS.Connection do
     do: fail(%{conn | write_seq: record.sequence}, :unexpected_message)
 
   defp step(%{state: state} = conn, record, fragment)
-       when state in [:wait_client_key_exchange, :wait_change_cipher_spec, :wait_finished],
+       when state in @handshaking,
        do: expected_message(conn, record, fragment)
 
   defp step(%{state: :established} = conn, %Record{epoch: 1}, %Handshake{type: :client_hello}) do
@@ -456,13 +483,25 @@ defmodule HeDTLS.Connection do
   #
   #   expected_message(%{state: :wait_client_key_exchange} = conn, record, cke) #=> {conn, []}
   defp expected_message(
+         %{state: :wait_client_certificate} = conn,
+         %Record{epoch: 0},
+         %Handshake{type: :certificate} = fragment
+       ) do
+    case Server.client_certificate(conn.handshake, fragment.fragment) do
+      {:ok, handshake} -> {%{conn | handshake: handshake, state: :wait_client_key_exchange}, []}
+      {:error, alert} -> fail(conn, alert)
+    end
+  end
+
+  defp expected_message(
          %{state: :wait_client_key_exchange} = conn,
          %Record{epoch: 0},
          %Handshake{type: :client_key_exchange} = fragment
        ) do
     case Server.client_key_exchange(conn.handshake, fragment.fragment) do
       {:ok, handshake, keys} ->
-        conn = %{conn | handshake: handshake, pending: keys, state: :wait_change_cipher_spec}
+        next = if handshake.client_certificate, do: :wait_certificate_verify, else: :wait_finished
+        conn = %{conn | handshake: handshake, pending: keys, state: next}
 
         if conn.early_change_cipher_spec,
           do: switch_read_epoch(%{conn | early_change_cipher_spec: false}),
@@ -470,6 +509,17 @@ defmodule HeDTLS.Connection do
 
       {:error, alert} ->
         fail(conn, alert)
+    end
+  end
+
+  defp expected_message(
+         %{state: :wait_certificate_verify} = conn,
+         %Record{epoch: 0},
+         %Handshake{type: :certificate_verify} = fragment
+       ) do
+    case Server.certificate_verify(conn.handshake, fragment.fragment) do
+      {:ok, handshake} -> {%{conn | handshake: handshake, state: :wait_finished}, []}
+      {:error, alert} -> fail(conn, alert)
     end
   end
 
@@ -486,14 +536,21 @@ defmodule HeDTLS.Connection do
 
   defp expected_message(conn, _record, _fragment), do: fail(conn, :unexpected_message)
 
+  # The state after our first flight: the client's Certificate first, when
+  # we asked for one.
+  #
+  #   first_wait(%Server{client_auth: nil}) #=> :wait_client_key_exchange
+  defp first_wait(%Server{client_auth: nil}), do: :wait_client_key_exchange
+  defp first_wait(%Server{}), do: :wait_client_certificate
+
   # The client's ChangeCipherSpec took effect: read epoch 1 from now on,
   # starting with the epoch 1 records kept so far, in the order they came.
   #
-  #   switch_read_epoch(conn) #=> {%{conn | state: :wait_finished, read_epoch: 1}, actions}
+  #   switch_read_epoch(conn) #=> {%{conn | read_epoch: 1}, actions}
   defp switch_read_epoch(conn) do
     {read, _write} = conn.pending
     early = Enum.reverse(conn.early)
-    conn = %{conn | state: :wait_finished, read_epoch: 1, read: read, early: []}
+    conn = %{conn | read_epoch: 1, read: read, early: []}
 
     {conn, actions} =
       Enum.reduce(early, {conn, []}, fn

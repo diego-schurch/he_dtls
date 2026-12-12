@@ -55,7 +55,10 @@ defmodule HeDTLS.Test.OtpClient do
       active: false,
       mode: :binary,
       verify: :verify_peer,
-      server_name_indication: :disable
+      server_name_indication: :disable,
+      # Room for a whole 16 KB record in one datagram
+      recbuf: 65_536,
+      buffer: 65_536
     ]
 
     :ssl.connect({127, 0, 0, 1}, port, Keyword.merge(base, options), timeout)
@@ -82,6 +85,27 @@ defmodule HeDTLS.Test.OtpClient do
 
     receive do
       {:proxy_port, ^proxy, port} -> {:ok, port}
+    end
+  end
+
+  @doc """
+  Asks the server to close its one client's connection with
+  `HeDTLS.close/1`.
+
+  ## Examples
+
+      iex> {:ok, server, _port} = HeDTLS.Test.OtpClient.start_server(HeDTLS.Test.Pair.config())
+      iex> HeDTLS.Test.OtpClient.close(server)
+      {:error, :no_client}
+
+  """
+  @spec close(pid()) :: :ok | {:error, :no_client}
+  def close(server) do
+    ref = make_ref()
+    send(server, {:close, self(), ref})
+
+    receive do
+      {^ref, result} -> result
     end
   end
 
@@ -130,8 +154,12 @@ defmodule HeDTLS.Test.OtpClient do
   #
   #   proxy_init(4433, [c2s: [drop: 5]], owner) #=> loops forever
   defp proxy_init(server_port, options, owner) do
-    {:ok, front} = :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}])
-    {:ok, back} = :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}])
+    {:ok, front} =
+      :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}, recbuf: 65_536, buffer: 65_536])
+
+    {:ok, back} =
+      :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}, recbuf: 65_536, buffer: 65_536])
+
     {:ok, port} = :inet.port(front)
     send(owner, {:proxy_port, self(), port})
     Process.send_after(self(), :flush, 20)
@@ -185,7 +213,9 @@ defmodule HeDTLS.Test.OtpClient do
   #
   #   init(config, owner) #=> loops forever
   defp init(config, owner) do
-    {:ok, socket} = :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}])
+    {:ok, socket} =
+      :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}, recbuf: 65_536, buffer: 65_536])
+
     {:ok, port} = :inet.port(socket)
     send(owner, {:port, self(), port})
     loop(%{config: config, owner: owner, socket: socket, conns: %{}, timers: %{}})
@@ -209,6 +239,18 @@ defmodule HeDTLS.Test.OtpClient do
       {:conns, from, ref} ->
         send(from, {ref, state.conns})
         loop(state)
+
+      {:close, from, ref} ->
+        case Map.to_list(state.conns) do
+          [{peer, conn}] ->
+            {conn, actions} = HeDTLS.close(conn)
+            send(from, {ref, :ok})
+            loop(carry_out(%{state | conns: Map.put(state.conns, peer, conn)}, peer, actions))
+
+          _ ->
+            send(from, {ref, {:error, :no_client}})
+            loop(state)
+        end
     end
   end
 

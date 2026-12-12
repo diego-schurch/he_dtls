@@ -22,6 +22,7 @@ defmodule HeDTLS.Test.Network do
   @peer {{192, 0, 2, 1}, 4433}
 
   defstruct config: nil,
+            flight: [],
             conn: nil,
             client: nil,
             phase: :hello,
@@ -45,6 +46,8 @@ defmodule HeDTLS.Test.Network do
     * `:c2s`, `:s2c` - `HeDTLS.Test.LossyPipe.new/1` options for each
       direction (default: a perfect network)
     * `:client` - `HeDTLS.Test.ScriptedClient.new/1` options
+    * `:flight` - `HeDTLS.Test.ScriptedClient.client_flight/2` options, such
+      as a client certificate
     * `:max_time` - virtual milliseconds before giving up (default 10 min)
 
   Returns `{:ok, network}` when the server says `:established` and the
@@ -63,6 +66,7 @@ defmodule HeDTLS.Test.Network do
       ScriptedClient.client_hello(ScriptedClient.new(Keyword.get(options, :client, [])))
 
     network = %__MODULE__{
+      flight: Keyword.get(options, :flight, []),
       config: config,
       client: client,
       c2s: LossyPipe.new(Keyword.get(options, :c2s, [])),
@@ -216,7 +220,7 @@ defmodule HeDTLS.Test.Network do
              [:server_hello, :certificate, :server_key_exchange, :server_hello_done],
              &Map.has_key?(client.server, &1)
            ),
-           do: send_client(network, :finished, &ScriptedClient.client_flight/1),
+           do: send_client(network, :finished, &ScriptedClient.client_flight(&1, network.flight)),
            else: network
 
       :finished ->

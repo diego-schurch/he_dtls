@@ -19,7 +19,17 @@ defmodule HeDTLS.Test.ScriptedClient do
 
   alias HeDTLS.{Alert, ChangeCipherSpec, CipherSuites, Handshake, Record}
   alias HeDTLS.Crypto.{KeyExchange, PRF, Signature}
-  alias HeDTLS.Handshake.{ClientHello, ClientKeyExchange, Extensions, Finished, Messages}
+
+  alias HeDTLS.Handshake.{
+    Certificate,
+    CertificateVerify,
+    ClientHello,
+    ClientKeyExchange,
+    Extensions,
+    Finished,
+    Messages
+  }
+
   alias HeDTLS.Record.Protection
 
   defstruct random: nil,
@@ -282,9 +292,15 @@ defmodule HeDTLS.Test.ScriptedClient do
   datagram. Checks the ServerKeyExchange signature against the server
   certificate first (raises if it's wrong), and makes the keys of epoch 1.
 
+  When the server asked for a certificate, the flight starts with one:
+  `certificate: {chain, key}` sends `chain` and a CertificateVerify signed
+  with `key`; without it the Certificate is empty.
+
   Options, to break the flight on purpose: `:public_key` (the ECDHE key
-  sent), `:verify_data` (the Finished sent). `:fragment_size` cuts the
-  messages into pieces.
+  sent), `:verify_data` (the Finished sent), `skip_certificate_verify: true`
+  (a certificate but no CertificateVerify), `:certificate_verify_scheme`,
+  and `:certificate_verify_key` (sign with another key). `:fragment_size`
+  cuts the messages into pieces.
 
   ## Examples
 
@@ -307,6 +323,8 @@ defmodule HeDTLS.Test.ScriptedClient do
     {:ok, {ours, private}} = KeyExchange.generate(exchange.group)
     {:ok, pre_master} = KeyExchange.shared_secret(exchange.group, private, exchange.public_key)
 
+    {client, certificate, certificate_items} = certificate(client, server, options)
+
     sent_key = Keyword.get(options, :public_key, ours)
     exchange_message = %ClientKeyExchange{public_key: sent_key}
     exchange_seq = client.message_seq
@@ -328,6 +346,9 @@ defmodule HeDTLS.Test.ScriptedClient do
     {:ok, write} = Protection.new(suite.aead, keys.client_write_key, keys.client_write_iv)
     {:ok, read} = Protection.new(suite.aead, keys.server_write_key, keys.server_write_iv)
 
+    # After the master secret: the extended master secret's session hash
+    # ends at ClientKeyExchange (RFC 7627)
+    {client, verify, verify_items} = certificate_verify(client, server, options)
     {client, change} = change_cipher_spec(client)
 
     client = %{
@@ -349,14 +370,70 @@ defmodule HeDTLS.Test.ScriptedClient do
     finished_seq = client.message_seq
     {client, finished} = handshake(client, finished_message, options)
 
-    flight = [
-      {0, {exchange_message, exchange_seq}},
-      {0, :change_cipher_spec},
-      {1, {finished_message, finished_seq}}
-    ]
+    flight =
+      certificate_items ++
+        [{0, {exchange_message, exchange_seq}}] ++
+        verify_items ++ [{0, :change_cipher_spec}, {1, {finished_message, finished_seq}}]
 
-    {%{client | last_flight: flight}, key_exchange <> change <> finished}
+    {%{client | last_flight: flight}, certificate <> key_exchange <> verify <> change <> finished}
   end
+
+  # The Certificate message, when the server asked for one: the chain from
+  # `certificate: {chain, key}`, or none.
+  #
+  #   certificate(client, %{certificate_request: _}, certificate: {chain, key}) #=> {client, bytes, [item]}
+  defp certificate(client, %{certificate_request: _}, options) do
+    chain =
+      case Keyword.get(options, :certificate) do
+        {chain, _key} -> chain
+        nil -> []
+      end
+
+    message = %Certificate{certificates: chain}
+    seq = client.message_seq
+    {client, bytes} = handshake(client, message, options)
+    {client, bytes, [{0, {message, seq}}]}
+  end
+
+  defp certificate(client, _server, _options), do: {client, <<>>, []}
+
+  # The CertificateVerify, after a non-empty Certificate: a signature over
+  # the transcript so far.
+  #
+  #   certificate_verify(client, server, certificate: {chain, key}) #=> {client, bytes, [item]}
+  defp certificate_verify(client, %{certificate_request: request}, options) do
+    case {Keyword.get(options, :certificate),
+          Keyword.get(options, :skip_certificate_verify, false)} do
+      {{[_ | _], key}, false} ->
+        signing_key = Keyword.get(options, :certificate_verify_key, key)
+
+        scheme =
+          Keyword.get_lazy(options, :certificate_verify_scheme, fn ->
+            {:ok, scheme} = Signature.choose(request.schemes, key)
+            scheme
+          end)
+
+        # A scheme we can't sign with (to test refusals) is only claimed:
+        # the signature itself uses one we can
+        {:ok, usable} =
+          if Signature.supported?(scheme),
+            do: {:ok, scheme},
+            else: Signature.choose(request.schemes, key)
+
+        {:ok, signature} =
+          Signature.sign(usable, signing_key, IO.iodata_to_binary(transcript(client)))
+
+        message = %CertificateVerify{scheme: scheme, signature: signature}
+        seq = client.message_seq
+        {client, bytes} = handshake(client, message, options)
+        {client, bytes, [{0, {message, seq}}]}
+
+      _ ->
+        {client, <<>>, []}
+    end
+  end
+
+  defp certificate_verify(client, _server, _options), do: {client, <<>>, []}
 
   @doc """
   Sends application data, encrypted with the keys of epoch 1.
