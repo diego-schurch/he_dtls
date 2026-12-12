@@ -56,6 +56,21 @@ defmodule HeDTLS.Record.Protection do
   end
 
   @doc """
+  How many bytes sealing adds to a record's plaintext: the explicit nonce
+  and tag for AES-GCM (8 + 16), the tag for ChaCha20-Poly1305 (16).
+
+  ## Examples
+
+      iex> {:ok, prot} = HeDTLS.Record.Protection.new(:aes_128_gcm, <<0::128>>, <<0::32>>)
+      iex> HeDTLS.Record.Protection.overhead(prot)
+      24
+
+  """
+  @spec overhead(t()) :: pos_integer()
+  def overhead(%__MODULE__{aead: :chacha20_poly1305}), do: 16
+  def overhead(%__MODULE__{}), do: 24
+
+  @doc """
   Encrypts a record's fragment. The record's type, version, epoch and
   sequence number are authenticated with it.
 

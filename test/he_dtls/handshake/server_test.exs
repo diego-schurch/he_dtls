@@ -61,7 +61,7 @@ defmodule HeDTLS.Handshake.ServerTest do
       pair = Pair.connect(Pair.config())
 
       assert pair.client.server_finished == :ok
-      assert [{:send, _flight}, :established] = pair.actions
+      assert [{:send, _flight}, {:timer, :cancel}, :established] = pair.actions
       assert [:change_cipher_spec, {:handshake, _, %Finished{}}] = pair.items
 
       info = HeDTLS.info(pair.conn)
@@ -494,14 +494,14 @@ defmodule HeDTLS.Handshake.ServerTest do
       assert HeDTLS.info(conn).state == :wait_client_hello
 
       {_client, again} = ScriptedClient.client_hello(client, cookie)
-      {conn, [{:send, _flight}]} = HeDTLS.handle_datagram(conn, again)
+      {conn, [{:send, _flight}, {:timer, 1_000}]} = HeDTLS.handle_datagram(conn, again)
       assert HeDTLS.info(conn).state == :wait_client_key_exchange
     end
 
     test "a resent ClientHello while waiting for the client flight is not an error" do
       pair = Pair.hello(Pair.config())
       {_client, again} = ScriptedClient.client_hello(%{pair.client | message_seq: 1})
-      assert Pair.step(pair, again).actions == []
+      assert [{:send, _} | _] = Pair.step(pair, again).actions
 
       {client, datagram} = ScriptedClient.client_flight(pair.client)
       assert Pair.step(%{pair | client: client}, datagram).client.server_finished == :ok

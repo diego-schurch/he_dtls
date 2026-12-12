@@ -92,7 +92,7 @@ defmodule HeDTLS.ConfigTest do
             groups: [:x448],
             verify: :sometimes,
             verify_depth: -1,
-            max_datagram_size: 100,
+            max_datagram_size: 99,
             max_datagram_size: 70_000,
             retransmit: [initial: 0, max: 10],
             retransmit: [initial: 5_000, max: 1_000],

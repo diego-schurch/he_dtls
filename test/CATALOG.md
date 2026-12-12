@@ -38,18 +38,18 @@ edited by hand as tests are written.
 | --- | --- | --- | --- | --- | --- | --- |
 | WP | 11 | 10 | 0 | 0 | 0 | 1 |
 | IT | 8 | 7 | 0 | 0 | 0 | 1 |
-| PI | 130 | 76 | 0 | 36 | 10 | 8 |
-| PT | 4 | 0 | 0 | 2 | 0 | 2 |
-| OS | 30 | 14 | 0 | 9 | 2 | 5 |
-| BG | 33 | 7 | 0 | 20 | 3 | 3 |
-| MB | 86 | 1 | 0 | 25 | 28 | 32 |
-| WS | 1 | 0 | 0 | 1 | 0 | 0 |
+| PI | 130 | 95 | 0 | 15 | 10 | 10 |
+| PT | 4 | 2 | 0 | 0 | 0 | 2 |
+| OS | 30 | 19 | 0 | 4 | 2 | 5 |
+| BG | 33 | 20 | 0 | 3 | 4 | 6 |
+| MB | 86 | 13 | 0 | 12 | 29 | 32 |
+| WS | 1 | 1 | 0 | 0 | 0 | 0 |
 | DF | 7 | 2 | 0 | 4 | 0 | 1 |
-| OT | 6 | 1 | 0 | 5 | 0 | 0 |
-| HE | 21 | 12 | 0 | 9 | 0 | 0 |
-| **All** | **337** | **130** | **0** | **111** | **43** | **53** |
+| OT | 6 | 2 | 0 | 4 | 0 | 0 |
+| HE | 21 | 15 | 0 | 6 | 0 | 0 |
+| **All** | **337** | **186** | **0** | **48** | **45** | **58** |
 
-`todo` rows by phase: phase 5: 63, phase 6: 28, phase 7: 9, phase 8: 11.
+`todo` rows by phase: phase 6: 28, phase 7: 9, phase 8: 11.
 
 ## WP: Project Wycheproof
 
@@ -164,29 +164,29 @@ edited by hand as tests are written.
 | PI-78 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
 | PI-79 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzChaCha20Poly1305_Bidirectional_RoundTrip | 3 | `crypto/aead_test.exs` | green | Property test |
 | PI-80 | internal/ciphersuite/record_protection12_fuzz_test.go: FuzzCCM_RoundTrip, FuzzCCM_Open |  |  | later | AES-CCM |
-| PI-81 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-82 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_Overflow | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-83 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBufferDuplicateBatch | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-84 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBufferCachedNeighbors | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-85 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_TooSmall | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-86 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_UnmarshalInvalidHandshake | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-87 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_InvalidBatchDoesNotCommit | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-88 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_InvalidFragmentDoesNotMutateCache | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-89 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_InvalidMetadataWithinBatchDoesNotCommit | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-90 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_OverlapWithinBatchDoesNotCommit | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-91 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_ExactDuplicateDoesNotConsumeResources | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-92 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_CountOverflowDoesNotCommit | 5 | `handshake/reassembly_test.exs` | todo |  |
+| PI-81 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-82 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_Overflow | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-83 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBufferDuplicateBatch | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-84 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBufferCachedNeighbors | 5 | `handshake/reassembly_test.exs` | green | Overlaps with agreeing bytes are accepted (RFC 6347 4.2.3); Pion refuses them |
+| PI-85 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_TooSmall | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-86 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_UnmarshalInvalidHandshake | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-87 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_InvalidBatchDoesNotCommit | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-88 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_InvalidFragmentDoesNotMutateCache | 5 | `handshake/reassembly_test.exs` | green | Pion's overlap case is accepted here for the same reason |
+| PI-89 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_InvalidMetadataWithinBatchDoesNotCommit | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-90 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_OverlapWithinBatchDoesNotCommit | 5 | `handshake/reassembly_test.exs` | green | Agreeing overlaps accepted, disagreeing ones refused |
+| PI-91 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_ExactDuplicateDoesNotConsumeResources | 5 | `handshake/reassembly_test.exs` | green | Within our 7-message window |
+| PI-92 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_CountOverflowDoesNotCommit | 5 | `handshake/reassembly_test.exs` | green | Limit counts separate pieces (joined when they touch), not fragments |
 | PI-93 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_ClonesRetainedPayload |  |  | skipped | Go memory aliasing; Elixir binaries are immutable |
-| PI-94 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_RetransmitDetection | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-95 | internal/flight/handshake_cache_test.go: TestClientHelloRetransmit | 5 | `scenarios/retransmit_test.exs` | todo |  |
+| PI-94 | internal/fragmentbuffer/fragment_buffer_test.go: TestFragmentBuffer_RetransmitDetection | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-95 | internal/flight/handshake_cache_test.go: TestClientHelloRetransmit | 5 | `scenarios/retransmit_test.exs` | green |  |
 | PI-96 | internal/flight/handshake_cache_test.go: TestHandshakeCacheSessionHash | 3 | `crypto/prf_test.exs` | green | Session hash for extended master secret. The hash itself; which messages go in is the transcript's job (phase 4) |
 | PI-97 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullRejectsUnexpectedMessageAtRequiredSequence | 4 | `handshake/server_test.exs` | green |  |
-| PI-98 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullRejectsSequenceOverflow | 5 | `handshake/reassembly_test.exs` | todo |  |
-| PI-99 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullValidatesMetadataAndHeader | 5 | `handshake/reassembly_test.exs` | todo |  |
+| PI-98 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullRejectsSequenceOverflow | 5 | `handshake/reassembly_test.exs` | green |  |
+| PI-99 | internal/flight/handshake_cache_test.go: TestHandshakeCachePullValidatesMetadataAndHeader | 5 | `handshake/reassembly_test.exs` | skipped | Reassembly builds the whole message itself, so header and stored fields can't disagree |
 | PI-100 | internal/flight/flight12/curves_test.go: TestServerSelectsClassicalCurveFromClientGroups | 4 | `handshake/server_test.exs` | green |  |
 | PI-101 | internal/flight/flight12/flight4handler_test.go: TestFlight4_Process_CertificateVerify | 7 | `client_auth_test.exs` | todo |  |
-| PI-102 | internal/handshake/fsm_test.go: TestHandshakeFSMRetransmitTimeout | 5 | `scenarios/retransmit_test.exs` | todo |  |
-| PI-103 | internal/handshake/fsm_test.go: TestHandshakeFSMWaitCancellationResetsRetransmitInterval | 5 | `scenarios/retransmit_test.exs` | todo |  |
+| PI-102 | internal/handshake/fsm_test.go: TestHandshakeFSMRetransmitTimeout | 5 | `scenarios/retransmit_test.exs` | green |  |
+| PI-103 | internal/handshake/fsm_test.go: TestHandshakeFSMWaitCancellationResetsRetransmitInterval | 5 | `scenarios/retransmit_test.exs` | skipped | One waiting flight; nothing to reset |
 | PI-104 | internal/negotiation/negotiation_test.go: TestRecordWirePreservesExactClientHello | 4 | `handshake/server_test.exs` | green | The transcript uses the exact ClientHello bytes |
 | PI-105 | internal/negotiation/negotiation_test.go: TestRecordWireRejectsWrongHandshakeType | 4 | `handshake/server_test.exs` | green | We send unexpected_message, Pion decode_error |
 | PI-106 | handshaker_test.go: TestHandshaker | 4 | `handshake/server_test.exs` | green | Full handshake between two in-memory peers; ours uses the scripted client |
@@ -196,13 +196,13 @@ edited by hand as tests are written.
 | PI-110 | conn_test.go: TestSealRecordContentAcceptsMaximumContent | 6 | `scenarios/records_test.exs` | todo |  |
 | PI-111 | conn_test.go: TestOpenCiphertextRecordRejectsInvalidRecords | 6 | `scenarios/records_test.exs` | todo |  |
 | PI-112 | conn_test.go: TestAlertLevelsByVersion | 6 | `alert_test.exs` | todo | Only the DTLS 1.2 cases |
-| PI-113 | conn_test.go: TestReplayMarkerUsesReceivedEpoch | 5 | `replay_window_test.exs` | todo |  |
+| PI-113 | conn_test.go: TestReplayMarkerUsesReceivedEpoch | 5 | `replay_window_test.exs` | green |  |
 | PI-114 | conn_test.go: TestDiscardMalformedDatagrams | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-115 | conn_test.go: TestEmptyHandshakeRecordIsIgnored | 5 | `handshake/reassembly_test.exs` | todo |  |
+| PI-115 | conn_test.go: TestEmptyHandshakeRecordIsIgnored | 5 | `handshake/reassembly_test.exs` | green | Reassembly ignores empty records; the replay window still marks them, which is harmless |
 | PI-116 | conn_test.go: TestDTLS12DiscardsACK | 6 | `scenarios/records_test.exs` | todo | An ACK record (DTLS 1.3) is dropped |
 | PI-117 | conn_test.go: TestReadReturnsDataReceivedBeforeCloseNotify | 6 | `scenarios/records_test.exs` | todo |  |
 | PI-118 | conn_test.go: TestReadDropsQueuedDataAfterFatalAlert | 6 | `scenarios/records_test.exs` | todo |  |
-| PI-119 | conn_test.go: TestFragmentBuffer_Retransmission | 5 | `handshake/reassembly_test.exs` | todo |  |
+| PI-119 | conn_test.go: TestFragmentBuffer_Retransmission | 5 | `handshake/reassembly_test.exs` | green |  |
 | PI-120 | conn_test.go: the other 57 tests |  |  | skipped | DTLS 1.3, Connection ID, early data, key update, or Go net.Conn behaviour (deadlines, non-blocking writes); OTP interop and Heliostat end-to-end tests cover the connection as a whole |
 | PI-121 | Other tests in the files above not listed |  |  | skipped | Go API details (MarshalTo byte counts, hooks, String methods) or DTLS 1.3 variants |
 | PI-122 | internal/flight/flight12: flight1, flight3, flight5 handler tests |  |  | later | Client role |
@@ -219,8 +219,8 @@ edited by hand as tests are written.
 
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| PT-01 | replaydetector/replaydetector_test.go: TestReplayDetector | 5 | `replay_window_test.exs` | todo |  |
-| PT-02 | replaydetector/replaydetector_test.go: TestCheckSeqDoesNotCommit | 5 | `replay_window_test.exs` | todo | Check before decrypting, mark seen only after the record authenticates |
+| PT-01 | replaydetector/replaydetector_test.go: TestReplayDetector | 5 | `replay_window_test.exs` | green |  |
+| PT-02 | replaydetector/replaydetector_test.go: TestCheckSeqDoesNotCommit | 5 | `replay_window_test.exs` | green | Check before decrypting, mark seen only after the record authenticates |
 | PT-03 | replaydetector/replaydetector_test.go: TestReplayDetectorWrapped |  |  | skipped | Sequence numbers never wrap in DTLS 1.2; we stop at 2^48 |
 | PT-04 | replaydetector: TestRejectedTokenIsInert, TestCheckAccepterNoAllocation, TestFixedBigIntShiftAcrossWindow |  |  | skipped | Go API and allocation details |
 
@@ -244,18 +244,18 @@ edited by hand as tests are written.
 | OS-14 | dtlstest.c: test_cookie_exchange (cases 1-4) |  |  | skipped | DTLS 1.3 HelloRetryRequest cookies |
 | OS-15 | dtlstest.c: test_listen | 4 | `interop/otp_client_test.exs` | green |  |
 | OS-16 | dtlstest.c: test_just_finished | 4 | `handshake/server_test.exs` | green | Finished as the first message: unexpected_message |
-| OS-17 | dtlstest.c: test_dtls_unprocessed | 5 | `scenarios/reorder_test.exs` | todo | Records from a future epoch before the keys exist |
-| OS-18 | dtlstest.c: test_dtls_drop_records_dtls1 | 5 | `scenarios/lossy_network_test.exs` | todo | Drop each handshake record in turn |
+| OS-17 | dtlstest.c: test_dtls_unprocessed | 5 | `scenarios/reorder_test.exs` | green | Records from a future epoch before the keys exist |
+| OS-18 | dtlstest.c: test_dtls_drop_records_dtls1 | 5 | `scenarios/lossy_network_test.exs` | green | Drop each handshake record in turn |
 | OS-19 | dtlstest.c: test_dtls_duplicate_records | 6 | `scenarios/records_test.exs` | todo |  |
-| OS-20 | dtlstest.c: test_swap_records_dtls1 (case 0) | 5 | `scenarios/reorder_test.exs` | todo | Server receives a next-epoch record early |
+| OS-20 | dtlstest.c: test_swap_records_dtls1 (case 0) | 5 | `scenarios/reorder_test.exs` | green | Server receives a next-epoch record early |
 | OS-21 | dtlstest.c: test_swap_records_dtls1 (cases 1-3) |  |  | later | Client role |
 | OS-22 | dtlstest.c: test_duplicate_app_data_dtls1 | 6 | `scenarios/records_test.exs` | todo |  |
 | OS-23 | dtlstest.c: test_seq_num_wrap | 6 | `replay_window_test.exs` | todo | Only the cases that apply to 48-bit DTLS 1.2 sequence numbers |
-| OS-24 | dtlstest.c: test_dtls_server_retransmit | 5 | `scenarios/retransmit_test.exs` | todo | Server driven only by timeouts, 256-byte MTU |
+| OS-24 | dtlstest.c: test_dtls_server_retransmit | 5 | `scenarios/retransmit_test.exs` | green | Server driven only by timeouts, 256-byte MTU |
 | OS-25 | dtlstest.c: test_dtls_client_retransmit, test_dtls_connect_state_after_client_hello |  |  | later | Client role |
 | OS-26 | dtlstest.c: test_cookie_ctx_switch, test_dtls_fragment_write_retry |  |  | skipped | OpenSSL API (SSL_CTX switching, BIO write retries) |
 | OS-27 | dtlstest.c: all *_dtls13 tests |  |  | skipped | DTLS 1.3 |
-| OS-28 | dtls_mtu_test.c: run_mtu_tests | 5 | `flight_test.exs` | todo | Every datagram fits the configured size, for each AEAD suite |
+| OS-28 | dtls_mtu_test.c: run_mtu_tests | 5 | `flight_test.exs` | green | Every datagram fits the configured size, for each AEAD suite |
 | OS-29 | dtls_mtu_test.c: test_server_mtu_larger_than_max_fragment_length |  |  | skipped | max_fragment_length extension is not planned |
 | OS-30 | recordlentest.c: test_dtls12_short_aead_record | 6 | `scenarios/records_test.exs` | todo | A record too short to hold the AEAD tag is dropped |
 
@@ -263,22 +263,22 @@ edited by hand as tests are written.
 
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| BG-01 | dtls_tests.go: DTLS-Replay-TLS12 | 5 | `replay_window_test.exs` | todo | BoGo's shim is the client here; we run the same traffic against our server |
-| BG-02 | dtls_tests.go: DTLS-Replay-LargeGaps-TLS12 | 5 | `replay_window_test.exs` | todo |  |
-| BG-03 | dtls_tests.go: DTLS-Replay-NonMonotonic-TLS12 | 5 | `replay_window_test.exs` | todo |  |
-| BG-04 | dtls_tests.go: DTLS-Retransmit-Server-Basic-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo | -Short: initial timeout 250 ms |
-| BG-05 | dtls_tests.go: DTLS-Retransmit-PartialProgress-Server-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo |  |
-| BG-06 | dtls_tests.go: DTLS-Retransmit-PartialProgress-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo | Run with our server |
-| BG-07 | dtls_tests.go: DTLS-Retransmit-Timeout-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo | Give up after the last timeout: here Heliostat's handshake_timeout |
-| BG-08 | dtls_tests.go: DTLS-Retransmit-Fudge-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo |  |
-| BG-09 | dtls_tests.go: DTLS-Retransmit-HandleTimeoutInSteps-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo |  |
-| BG-10 | dtls_tests.go: DTLS-Retransmit-ChangeMTU-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | todo | MTU change between retransmissions |
-| BG-11 | dtls_tests.go: DTLS-RetransmitFinished-Fragmented | 5 | `scenarios/retransmit_test.exs` | todo | Server, DTLS 1.2, every handshake record 2 bytes long |
-| BG-12 | dtls_tests.go: ReorderHandshakeFragments-Small-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | todo |  |
-| BG-13 | dtls_tests.go: ReorderHandshakeFragments-Large-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | todo |  |
-| BG-14 | dtls_tests.go: MixCompleteMessageWithFragments-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | todo |  |
-| BG-15 | dtls_tests.go: DTLS-FragmentWindow-UpperLimit-Discard-Server-TLS12 | 5 | `handshake/reassembly_test.exs` | todo | Fragments too far ahead are discarded |
-| BG-16 | change_cipher_spec_tests.go: KeyChangeWithBufferedMessages-DTLS | 4 | `handshake/server_test.exs` | green | Server. Fails at the early ChangeCipherSpec for now; recheck the buffered-message rule in phase 5 |
+| BG-01 | dtls_tests.go: DTLS-Replay-TLS12 | 5 | `replay_window_test.exs` | green | BoGo's shim is the client here; we run the same traffic against our server |
+| BG-02 | dtls_tests.go: DTLS-Replay-LargeGaps-TLS12 | 5 | `replay_window_test.exs` | green |  |
+| BG-03 | dtls_tests.go: DTLS-Replay-NonMonotonic-TLS12 | 5 | `replay_window_test.exs` | green | Groups of 64, not 256: our window is 64 records, BoringSSL's 256 |
+| BG-04 | dtls_tests.go: DTLS-Retransmit-Server-Basic-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | green | -Short: initial timeout 250 ms |
+| BG-05 | dtls_tests.go: DTLS-Retransmit-PartialProgress-Server-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | skipped | DTLS 1.3 only (implicit ACK) |
+| BG-06 | dtls_tests.go: DTLS-Retransmit-PartialProgress-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | green | Run with our server |
+| BG-07 | dtls_tests.go: DTLS-Retransmit-Timeout-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | green | Give up after the last timeout: here Heliostat's handshake_timeout. We never give up by ourselves; Heliostat's handshake timeout ends the session |
+| BG-08 | dtls_tests.go: DTLS-Retransmit-Fudge-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | skipped | No clock in HeDTLS: Heliostat's timer decides when handle_timeout/1 runs |
+| BG-09 | dtls_tests.go: DTLS-Retransmit-HandleTimeoutInSteps-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | skipped | No clock in HeDTLS, as BG-08 |
+| BG-10 | dtls_tests.go: DTLS-Retransmit-ChangeMTU-TLS12 (and -Short) | 5 | `scenarios/retransmit_test.exs` | later | MTU change between retransmissions. Needs a way to change max_datagram_size on a live conn |
+| BG-11 | dtls_tests.go: DTLS-RetransmitFinished-Fragmented | 5 | `scenarios/retransmit_test.exs` | green | Server, DTLS 1.2, every handshake record 2 bytes long |
+| BG-12 | dtls_tests.go: ReorderHandshakeFragments-Small-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | green |  |
+| BG-13 | dtls_tests.go: ReorderHandshakeFragments-Large-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | green |  |
+| BG-14 | dtls_tests.go: MixCompleteMessageWithFragments-DTLS-TLS12 | 5 | `scenarios/reorder_test.exs` | green |  |
+| BG-15 | dtls_tests.go: DTLS-FragmentWindow-UpperLimit-Discard-Server-TLS12 | 5 | `handshake/reassembly_test.exs` | green | Fragments too far ahead are discarded |
+| BG-16 | change_cipher_spec_tests.go: KeyChangeWithBufferedMessages-DTLS | 4 | `handshake/server_test.exs` | green | Server. Fails at the early ChangeCipherSpec for now; recheck the buffered-message rule in phase 5. Rechecked in phase 5: an early ChangeCipherSpec is now kept, and the plaintext Finished fails it |
 | BG-17 | change_cipher_spec_tests.go: StrayChangeCipherSpec | 6 | `handshake/server_test.exs` | todo | Run with our server |
 | BG-18 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-1 | 2 | `record_test.exs` | green |  |
 | BG-19 | change_cipher_spec_tests.go: BadChangeCipherSpec-DTLS-2 | 2 | `record_test.exs` | green |  |
@@ -287,8 +287,8 @@ edited by hand as tests are written.
 | BG-22 | version_tests.go: MajorVersionTolerance-DTLS | 4 | `handshake/server_test.exs` | green |  |
 | BG-23 | version_tests.go: VersionTooLow-DTLS | 4 | `handshake/server_test.exs` | green | DTLS 1.0 clients are refused |
 | BG-24 | renegotiation_tests.go: Renegotiate-DTLS-Server-Forbidden | 6 | `handshake/server_test.exs` | todo | A ClientHello after the handshake is refused |
-| BG-25 | basic_tests.go: LargeMessage-DTLS | 5 | `handshake/reassembly_test.exs` | todo |  |
-| BG-26 | basic_tests.go: LargeMessage-Reject-DTLS | 5 | `handshake/reassembly_test.exs` | todo | Handshake messages above our limit are refused |
+| BG-25 | basic_tests.go: LargeMessage-DTLS | 5 | `handshake/reassembly_test.exs` | green |  |
+| BG-26 | basic_tests.go: LargeMessage-Reject-DTLS | 5 | `handshake/reassembly_test.exs` | green | Handshake messages above our limit are refused. Too-large messages are dropped, not fatal as in BoringSSL |
 | BG-27 | dtls_tests.go: DTLS-Retransmit-Client-*, DTLS-Retransmit-PartialProgress-Client*, DTLS-StrayRetransmitFinished-ClientFull, DTLS-FragmentWindow-UpperLimit-Discard-Client-* |  |  | later | Client role |
 | BG-28 | dtls_tests.go: DTLS-Retransmit-PartialProgress-Server-SetTimeout |  |  | skipped | Changing the timeout mid-handshake; HeDTLS has no such call |
 | BG-29 | dtls_tests.go: DTLS-StrayRetransmitFinished-ServerResume |  |  | later | Session resumption |
@@ -313,15 +313,15 @@ edited by hand as tests are written.
 | MB-10 | DTLS client reconnect from same port: attacker-injected (inject_clihlo=1) | 4 | `handshake/server_test.exs` | green | An injected ClientHello must not break the existing session |
 | MB-11 | DTLS fragmenting: client-initiated, server only (max_frag_len), proxy MTU (mtu=1110) |  |  | skipped | max_fragment_length extension is not planned |
 | MB-12 | DTLS fragmenting: client-initiated, both (max_frag_len), proxy MTU (mtu=1110) |  |  | skipped | max_fragment_length extension is not planned |
-| MB-13 | DTLS fragmenting: both (MTU=1038) (mtu=1038) | 5 | `flight_test.exs` | todo |  |
-| MB-14 | DTLS fragmenting: both (MTU=509) (mtu=509) | 5 | `flight_test.exs` | todo |  |
-| MB-15 | DTLS fragmenting: both (MTU=128) (mtu=128) | 5 | `flight_test.exs` | todo |  |
-| MB-16 | DTLS fragmenting: both (MTU=107) (mtu=107) | 5 | `flight_test.exs` | todo |  |
-| MB-17 | DTLS fragmenting: both (MTU=133) (mtu=133) | 5 | `flight_test.exs` | todo |  |
+| MB-13 | DTLS fragmenting: both (MTU=1038) (mtu=1038) | 5 | `flight_test.exs` | green |  |
+| MB-14 | DTLS fragmenting: both (MTU=509) (mtu=509) | 5 | `flight_test.exs` | green |  |
+| MB-15 | DTLS fragmenting: both (MTU=128) (mtu=128) | 5 | `flight_test.exs` | green |  |
+| MB-16 | DTLS fragmenting: both (MTU=107) (mtu=107) | 5 | `flight_test.exs` | green |  |
+| MB-17 | DTLS fragmenting: both (MTU=133) (mtu=133) | 5 | `flight_test.exs` | green |  |
 | MB-18 | DTLS fragmenting: proxy MTU: auto-reduction (not valgrind) (mtu=508) |  |  | later | Path MTU reduction after loss (v1 uses a fixed max_datagram_size) |
 | MB-19 | DTLS fragmenting: proxy MTU: auto-reduction (with valgrind) (mtu=508) |  |  | later | Path MTU reduction after loss (v1 uses a fixed max_datagram_size) |
-| MB-20 | DTLS fragmenting: proxy MTU, simple handshake (MTU=1024) (mtu=1024) | 5 | `flight_test.exs` | todo |  |
-| MB-21 | DTLS fragmenting: proxy MTU, simple handshake (MTU=512) (mtu=512) | 5 | `flight_test.exs` | todo |  |
+| MB-20 | DTLS fragmenting: proxy MTU, simple handshake (MTU=1024) (mtu=1024) | 5 | `flight_test.exs` | green |  |
+| MB-21 | DTLS fragmenting: proxy MTU, simple handshake (MTU=512) (mtu=512) | 5 | `flight_test.exs` | green |  |
 | MB-22 | DTLS fragmenting: proxy MTU, simple handshake, nbio (MTU=1024) (mtu=1024) |  |  | skipped | mbed TLS non-blocking socket mode; HeDTLS has no sockets, the base case covers it |
 | MB-23 | DTLS fragmenting: proxy MTU, simple handshake, nbio (MTU=512) (mtu=512) |  |  | skipped | mbed TLS non-blocking socket mode; HeDTLS has no sockets, the base case covers it |
 | MB-24 | DTLS fragmenting: proxy MTU, resumed handshake (mtu=1450) |  |  | later | Session resumption |
@@ -330,7 +330,7 @@ edited by hand as tests are written.
 | MB-27 | DTLS fragmenting: proxy MTU, AES-CCM renego (mtu=1024) |  |  | skipped | Renegotiation is never supported (refusal is a BoGo row) |
 | MB-28 | DTLS fragmenting: proxy MTU, AES-CBC EtM renego (mtu=1024) |  |  | skipped | Renegotiation is never supported (refusal is a BoGo row) |
 | MB-29 | DTLS fragmenting: proxy MTU, AES-CBC non-EtM renego (mtu=1024) |  |  | skipped | Renegotiation is never supported (refusal is a BoGo row) |
-| MB-30 | DTLS fragmenting: proxy MTU + 3d (mtu=512 drop=8 delay=8 duplicate=8) | 5 | `flight_test.exs` | todo |  |
+| MB-30 | DTLS fragmenting: proxy MTU + 3d (mtu=512 drop=8 delay=8 duplicate=8) | 5 | `flight_test.exs` | green |  |
 | MB-31 | DTLS fragmenting: proxy MTU + 3d, nbio (mtu=512 drop=8 delay=8 duplicate=8) |  |  | skipped | mbed TLS non-blocking socket mode; HeDTLS has no sockets, the base case covers it |
 | MB-32 | DTLS fragmenting: 3d, MTU=434, gnutls server, DTLS 1.2 (drop=8 delay=8 duplicate=8) |  |  | later | Client role (this case tests the client) |
 | MB-33 | DTLS fragmenting: 3d, MTU=103, gnutls server, DTLS 1.2 (drop=8 delay=8 duplicate=8) |  |  | later | Client role (this case tests the client) |
@@ -339,7 +339,7 @@ edited by hand as tests are written.
 | MB-36 | DTLS fragmenting: 3d, MTU=541, openssl server, DTLS 1.2 (drop=8 delay=8 duplicate=8) |  |  | later | Client role (this case tests the client) |
 | MB-37 | DTLS fragmenting: 3d, MTU=108, openssl server, DTLS 1.2 (drop=8 delay=8 duplicate=8) |  |  | later | Client role (this case tests the client) |
 | MB-38 | DTLS fragmenting: 3d, MTU=512, openssl client, DTLS 1.2 (drop=8 delay=8 duplicate=8) | 8 | `interop/openssl_client_test.exs` | todo | Interop through LossyPipe (:interop) |
-| MB-39 | DTLS proxy: reference (no faults) | 5 | `scenarios/lossy_network_test.exs` | todo |  |
+| MB-39 | DTLS proxy: reference (no faults) | 5 | `scenarios/lossy_network_test.exs` | green |  |
 | MB-40 | DTLS proxy: duplicate every packet (duplicate=1) | 6 | `scenarios/records_test.exs` | todo |  |
 | MB-41 | DTLS proxy: duplicate every packet, server anti-replay off (duplicate=1) |  |  | skipped | Replay protection cannot be turned off |
 | MB-42 | DTLS proxy: multiple records in same datagram (pack=50) | 6 | `scenarios/records_test.exs` | todo |  |
@@ -354,15 +354,15 @@ edited by hand as tests are written.
 | MB-51 | DTLS proxy: server: get invalid AD record then accept renego (bad_ad_cli_once=1) |  |  | skipped | Renegotiation is never supported (refusal is a BoGo row) |
 | MB-52 | DTLS proxy: client: get invalid AD record then reject early renego (bad_ad_srv_once=1 delay_encrypted_hs_srv=3) |  |  | skipped | Renegotiation is never supported (refusal is a BoGo row) |
 | MB-53 | DTLS proxy: client: get invalid AD record then accept early renego (bad_ad_srv_once=1 delay_encrypted_hs_srv=3) |  |  | skipped | Renegotiation is never supported (refusal is a BoGo row) |
-| MB-54 | DTLS proxy: delay ChangeCipherSpec (delay_ccs=1) | 5 | `scenarios/reorder_test.exs` | todo |  |
+| MB-54 | DTLS proxy: delay ChangeCipherSpec (delay_ccs=1) | 5 | `scenarios/reorder_test.exs` | green |  |
 | MB-55 | DTLS reordering: Buffer out-of-order handshake message on client (delay_srv=ServerHello) |  |  | later | Client role (this case tests the client) |
 | MB-56 | DTLS reordering: Buffer out-of-order handshake message fragment on client (delay_srv=ServerHello) |  |  | later | Client role (this case tests the client) |
 | MB-57 | DTLS reordering: Buffer out-of-order hs msg before reassembling next (delay_srv=Certificate delay_srv=Certificate) |  |  | later | Client role (this case tests the client) |
 | MB-58 | DTLS reordering: Buffer out-of-order hs msg before reassembling next, free buffered msg (delay_srv=Certificate delay_srv=Certificate) |  |  | later | Client role (this case tests the client) |
-| MB-59 | DTLS reordering: Buffer out-of-order handshake message on server (delay_cli=Certificate) | 5 | `scenarios/reorder_test.exs` | todo |  |
+| MB-59 | DTLS reordering: Buffer out-of-order handshake message on server (delay_cli=Certificate) | 7 | `scenarios/reorder_test.exs` | later | Delays the client Certificate: phase 7 |
 | MB-60 | DTLS reordering: Buffer out-of-order CCS message on client (delay_srv=NewSessionTicket) |  |  | later | Client role (this case tests the client) |
-| MB-61 | DTLS reordering: Buffer out-of-order CCS message on server (delay_cli=ClientKeyExchange) | 5 | `scenarios/reorder_test.exs` | todo |  |
-| MB-62 | DTLS reordering: Buffer encrypted Finished message (delay_ccs=1) | 5 | `scenarios/reorder_test.exs` | todo |  |
+| MB-61 | DTLS reordering: Buffer out-of-order CCS message on server (delay_cli=ClientKeyExchange) | 5 | `scenarios/reorder_test.exs` | green |  |
+| MB-62 | DTLS reordering: Buffer encrypted Finished message (delay_ccs=1) | 5 | `scenarios/reorder_test.exs` | green |  |
 | MB-63 | DTLS reordering: Buffer encrypted Finished message, drop for fragmented NewSessionTicket (delay_srv=NewSessionTicket delay_srv=NewSessionTicket delay_ccs=1) |  |  | later | Session resumption |
 | MB-64 | DTLS proxy: 3d, FS, client auth (drop=5 delay=5 duplicate=5) | 7 | `scenarios/lossy_network_test.exs` | todo |  |
 | MB-65 | DTLS proxy: 3d, FS, ticket (drop=5 delay=5 duplicate=5) |  |  | later | Session resumption |
@@ -392,7 +392,7 @@ edited by hand as tests are written.
 
 | ID | Case | Phase | Our test | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
-| WS-01 | scripts/dtls.test: drop the Nth packet, for every packet of the handshake | 5 | `scenarios/lossy_network_test.exs` | todo | Idea only, no code copied (GPL) |
+| WS-01 | scripts/dtls.test: drop the Nth packet, for every packet of the handshake | 5 | `scenarios/lossy_network_test.exs` | green | Idea only, no code copied (GPL) |
 
 ## DF: DTLS-Fuzzer
 
@@ -414,7 +414,7 @@ edited by hand as tests are written.
 | OT-02 | Application data both ways, up to 2^14 bytes | 6 | `interop/otp_client_test.exs` | todo | :interop |
 | OT-03 | close_notify from either side | 6 | `interop/otp_client_test.exs` | todo | :interop |
 | OT-04 | Client certificate: none, valid, invalid, with verify :optional and :required | 7 | `interop/otp_client_test.exs` | todo | :interop |
-| OT-05 | Handshake through LossyPipe, many seeds | 5 | `interop/otp_client_test.exs` | todo | :interop |
+| OT-05 | Handshake through LossyPipe, many seeds | 5 | `interop/otp_client_test.exs` | green | :interop. Drop 1 in 10: OTP's timer doubles to 60 s, so heavier loss can take minutes |
 | OT-06 | OpenSSL s_client handshake and data | 8 | `interop/openssl_client_test.exs` | todo | :interop, only if openssl is installed |
 
 ## HE: HeDTLS's own decisions
@@ -438,7 +438,7 @@ edited by hand as tests are written.
 | HE-15 | {:closed, reason} is always the last action, after the alert | 6 | `he_dtls_test.exs` | todo |  |
 | HE-16 | Bad packets return {conn, []} and change nothing | 6 | `scenarios/records_test.exs` | todo |  |
 | HE-17 | info/1: suite, curve, client certificate | 6 | `he_dtls_test.exs` | todo |  |
-| HE-18 | Retransmission: 1 s doubling to 60 s, {:timer, ms} and {:timer, :cancel} actions | 5 | `scenarios/retransmit_test.exs` | todo |  |
-| HE-19 | Every datagram fits max_datagram_size | 5 | `flight_test.exs` | todo |  |
+| HE-18 | Retransmission: 1 s doubling to 60 s, {:timer, ms} and {:timer, :cancel} actions | 5 | `scenarios/retransmit_test.exs` | green |  |
+| HE-19 | Every datagram fits max_datagram_size | 5 | `flight_test.exs` | green |  |
 | HE-20 | Decode any bytes without crashing: datagram entry point | 4 | `record_test.exs` | green | Property test. Codec half done in phase 2 (record_test.exs); the rest needs handle_datagram/2. handle_datagram/2 half in handshake/server_test.exs |
-| HE-21 | Fragment a flight at every byte boundary and reassemble | 5 | `handshake/reassembly_test.exs` | todo | Property test |
+| HE-21 | Fragment a flight at every byte boundary and reassemble | 5 | `handshake/reassembly_test.exs` | green | Property test |
