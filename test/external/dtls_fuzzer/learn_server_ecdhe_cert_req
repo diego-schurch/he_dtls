@@ -1,0 +1,21 @@
+state-fuzzer-server
+
+# DTLS-Fuzzer arguments for learning HeDTLS as a server (DF-06). The server
+# is started by hand first (server.exs, port 20000), so there is no -cmd.
+# Pass -alphabet and -output on the command line: see agent/blockers.md.
+
+# SUT config: 127.0.0.1, not localhost, since the server listens on IPv4 only
+-protocol
+DTLS12
+-connect
+127.0.0.1:20000
+-responseWait
+100
+
+# learning config
+-equivalenceQueryBound
+20000
+-equivalenceAlgorithms
+RANDOM_WP_METHOD,WP_METHOD
+-randLength
+10

@@ -90,6 +90,34 @@ defmodule HeDTLS.Test.Certs do
   end
 
   @doc """
+  A self-signed client certificate, for pinning: the certificate trusts
+  itself, so `cacerts` is just the certificate. Its key is a new P-256 key.
+  `:validity` sets its `{from, to}` dates.
+
+  Returns `%{chain: [cert], key: key, cacerts: [cert]}`, like
+  `client_chain/1`.
+
+  ## Examples
+
+      iex> %{chain: [cert], cacerts: [cert]} = HeDTLS.Test.Certs.self_signed()
+      iex> :public_key.pkix_is_self_signed(cert)
+      true
+
+  """
+  @spec self_signed(keyword()) :: %{chain: [binary()], key: tuple(), cacerts: [binary()]}
+  def self_signed(options \\ []) do
+    base = [key: {:namedCurve, :secp256r1}, digest: :sha256]
+
+    %{cert: cert, key: key} =
+      :public_key.pkix_test_root_cert(
+        ~c"pinned client",
+        base ++ Keyword.take(options, [:validity])
+      )
+
+    %{chain: [cert], key: key, cacerts: [cert]}
+  end
+
+  @doc """
   Writes one side's certificate and key to PEM files in `dir`. Returns
   `{certfile, keyfile}`.
 

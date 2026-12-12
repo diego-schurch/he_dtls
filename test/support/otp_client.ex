@@ -16,7 +16,8 @@ defmodule HeDTLS.Test.OtpClient do
 
   @doc """
   Starts the server process for `config`, linked to the caller, which gets
-  the events. Returns its pid and UDP port.
+  the events. Returns its pid and UDP port. It listens on 127.0.0.1, on a
+  free port unless `options` has `port:` (DTLS-Fuzzer needs a fixed one).
 
   ## Examples
 
@@ -25,10 +26,10 @@ defmodule HeDTLS.Test.OtpClient do
       {true, true}
 
   """
-  @spec start_server(HeDTLS.Config.t()) :: {:ok, pid(), :inet.port_number()}
-  def start_server(config) do
+  @spec start_server(HeDTLS.Config.t(), keyword()) :: {:ok, pid(), :inet.port_number()}
+  def start_server(config, options \\ []) do
     owner = self()
-    server = spawn_link(fn -> init(config, owner) end)
+    server = spawn_link(fn -> init(config, owner, Keyword.get(options, :port, 0)) end)
 
     receive do
       {:port, ^server, port} -> {:ok, server, port}
@@ -211,10 +212,16 @@ defmodule HeDTLS.Test.OtpClient do
 
   # Opens the socket, tells the owner the port, and starts the loop.
   #
-  #   init(config, owner) #=> loops forever
-  defp init(config, owner) do
+  #   init(config, owner, 0) #=> loops forever
+  defp init(config, owner, port) do
     {:ok, socket} =
-      :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}, recbuf: 65_536, buffer: 65_536])
+      :gen_udp.open(port, [
+        :binary,
+        active: true,
+        ip: {127, 0, 0, 1},
+        recbuf: 65_536,
+        buffer: 65_536
+      ])
 
     {:ok, port} = :inet.port(socket)
     send(owner, {:port, self(), port})

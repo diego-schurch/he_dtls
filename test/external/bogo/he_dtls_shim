@@ -1,0 +1,15 @@
+#!/bin/sh
+# The BoGo shim for HeDTLS: what BoringSSL's runner starts for each test
+# (-shim-path). It runs HeDTLS.Test.Bogo.Shim from he_dtls's test build, so
+# build that first, from the he_dtls folder:
+#
+#   MIX_ENV=test mix compile
+#
+# See agent/blockers.md (B2).
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+EBIN="$ROOT/_build/test/lib/he_dtls/ebin"
+if [ ! -d "$EBIN" ]; then
+  echo "he_dtls isn't built: run MIX_ENV=test mix compile in $ROOT" >&2
+  exit 1
+fi
+exec elixir -pa "$EBIN" -e 'HeDTLS.Test.Bogo.Shim.main(System.argv())' -- "$@"

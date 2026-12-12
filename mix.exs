@@ -10,6 +10,8 @@ defmodule HeDTLS.MixProject do
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      # Scripts for external tools (DTLS-Fuzzer, BoGo), run by hand
+      test_ignore_filters: [&String.starts_with?(&1, "test/external/")],
       deps: deps(),
       description: "DTLS in pure Elixir, with no sockets of its own. Made for Heliostat.",
       package: package(),

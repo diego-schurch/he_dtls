@@ -193,6 +193,54 @@ defmodule HeDTLS.ClientAuthTest do
     end
   end
 
+  # D1 (agent/blockers.md): a client certificate listed in cacerts is
+  # trusted on its own, as OpenSSL, GnuTLS and OTP do. DTLS-Fuzzer's client
+  # sends such a certificate.
+  describe "pinned certificates" do
+    test "a self-signed certificate listed in cacerts" do
+      certificate = Certs.self_signed()
+      pair = connect(config(:required, certificate.cacerts), certificate)
+
+      assert outcome(pair) == :established
+      assert HeDTLS.info(pair.conn).client_certificate == hd(certificate.chain)
+    end
+
+    test "a self-signed certificate that isn't listed" do
+      certificate = Certs.self_signed()
+      trusted = chain()
+
+      assert outcome(connect(config(:required, trusted.cacerts), certificate)) ==
+               {:alert, :unknown_ca}
+    end
+
+    test "a pinned certificate outside its dates" do
+      for validity <- [{{2001, 1, 1}, {2002, 1, 1}}, {{2090, 1, 1}, {2091, 1, 1}}] do
+        certificate = Certs.self_signed(validity: validity)
+
+        assert outcome(connect(config(:required, certificate.cacerts), certificate)) ==
+                 {:alert, :certificate_expired}
+      end
+    end
+
+    test "a CA-issued leaf pinned on its own, its CA not trusted" do
+      certificate = chain(intermediates: 1)
+      [leaf | _] = certificate.chain
+
+      assert outcome(connect(config(:required, [leaf]), certificate)) == :established
+
+      assert outcome(connect(config(:required, [leaf]), %{certificate | chain: [leaf]})) ==
+               :established
+    end
+
+    test "a pinned leaf only allowed for server authentication" do
+      certificate = chain(extensions: [{:Extension, {2, 5, 29, 37}, false, [@server_auth]}])
+      [leaf | _] = certificate.chain
+
+      assert outcome(connect(config(:required, [leaf]), certificate)) ==
+               {:alert, :unsupported_certificate}
+    end
+  end
+
   describe "bad certificates" do
     test "a certificate from a CA the server doesn't trust" do
       trusted = chain()
