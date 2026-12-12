@@ -172,8 +172,14 @@ defmodule HeDTLS.Scenarios.ReorderTest do
 
     [head | rest] = records(pieces)
 
-    # The first piece is enough for check_hello/3 to see the cookie
+    # The first piece is enough for check_hello/3 to see the cookie; the
+    # later pieces go to the connection it makes (OpenSSL's client cuts its
+    # ClientHello like this at small datagram sizes)
     assert :new = HeDTLS.check_hello(head, Pair.peer(), config)
+
+    for piece <- rest do
+      assert :not_hello = HeDTLS.check_hello(piece, Pair.peer(), config)
+    end
 
     pair = %{conn: HeDTLS.new_server(config, Pair.peer()), client: client, actions: [], items: []}
     {pair, actions} = steps(pair, Enum.reverse(rest) ++ [head])

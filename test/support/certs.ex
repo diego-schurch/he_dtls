@@ -26,6 +26,19 @@ defmodule HeDTLS.Test.Certs do
   @spec get(:ecdsa | :rsa) :: %{server: map(), client: map()}
   def get(type) do
     case :persistent_term.get({__MODULE__, type}, nil) do
+      nil -> :global.trans({{__MODULE__, type}, self()}, fn -> make_once(type) end)
+      certs -> certs
+    end
+  end
+
+  # Makes the certificates of a type unless another process just did: runs
+  # under a lock, so tests that start together all get the same ones. (Two
+  # sets would have roots with the same name but different keys, and a
+  # client given the other set's root fails to check the server.)
+  #
+  #   make_once(:ecdsa) #=> %{server: ..., client: ...}
+  defp make_once(type) do
+    case :persistent_term.get({__MODULE__, type}, nil) do
       nil ->
         certs = make(type)
         :persistent_term.put({__MODULE__, type}, certs)

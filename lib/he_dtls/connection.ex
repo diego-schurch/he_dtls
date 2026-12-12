@@ -244,9 +244,9 @@ defmodule HeDTLS.Connection do
   def close(%__MODULE__{state: :closed} = conn), do: {conn, []}
 
   def close(%__MODULE__{} = conn) do
-    {conn, bytes} = alert(conn, :warning, :close_notify)
+    {conn, send} = alert(conn, :warning, :close_notify)
     {conn, actions} = closed(conn, :normal)
-    {conn, [{:send, bytes} | actions]}
+    {conn, send ++ actions}
   end
 
   @doc """
@@ -367,9 +367,9 @@ defmodule HeDTLS.Connection do
     case Alert.decode(fragment) do
       {:ok, {_level, :close_notify}} ->
         # RFC 5246, 7.2.1: answer with a close_notify of our own
-        {conn, bytes} = alert(conn, :warning, :close_notify)
+        {conn, send} = alert(conn, :warning, :close_notify)
         {conn, actions} = closed(conn, :peer_closed)
-        {conn, [{:send, bytes} | actions]}
+        {conn, send ++ actions}
 
       {:ok, {:fatal, description}} ->
         closed(conn, {:peer_alert, description})
@@ -472,8 +472,7 @@ defmodule HeDTLS.Connection do
        do: expected_message(conn, record, fragment)
 
   defp step(%{state: :established} = conn, %Record{epoch: 1}, %Handshake{type: :client_hello}) do
-    {conn, bytes} = alert(conn, :warning, :no_renegotiation)
-    {conn, [{:send, bytes}]}
+    alert(conn, :warning, :no_renegotiation)
   end
 
   defp step(conn, _record, _fragment), do: {conn, []}
@@ -706,9 +705,9 @@ defmodule HeDTLS.Connection do
   #
   #   fail(conn, :handshake_failure) #=> {%{conn | state: :closed}, [{:send, alert}, {:closed, {:alert, :handshake_failure}}]}
   defp fail(conn, description) do
-    {conn, bytes} = alert(conn, :fatal, description)
+    {conn, send} = alert(conn, :fatal, description)
     {conn, actions} = closed(conn, {:alert, description})
-    {conn, [{:send, bytes} | actions]}
+    {conn, send ++ actions}
   end
 
   # Ends the connection: cancels the timer if one runs, then
@@ -727,15 +726,19 @@ defmodule HeDTLS.Connection do
   defp stop_timer(%{timeout: nil} = conn), do: {conn, []}
   defp stop_timer(conn), do: {%{conn | timeout: nil}, [{:timer, :cancel}]}
 
-  # An alert record: encrypted once we write epoch 1, plaintext before.
+  # The action that sends an alert: encrypted once we write epoch 1,
+  # plaintext before. None once epoch 1 has no record numbers left.
   #
-  #   alert(conn, :warning, :close_notify) #=> {conn, <<21, ...>>}
-  defp alert(%{write: nil} = conn, level, description),
-    do: plain(conn, :alert, Alert.encode(level, description))
+  #   alert(conn, :warning, :close_notify) #=> {conn, [{:send, <<21, ...>>}]}
+  defp alert(%{write: nil} = conn, level, description) do
+    {conn, bytes} = plain(conn, :alert, Alert.encode(level, description))
+    {conn, [{:send, bytes}]}
+  end
 
   defp alert(%{write: write} = conn, level, description) do
     case sealed(write, :alert, Alert.encode(level, description)) do
-      {:ok, bytes} -> {conn, bytes}
+      {:ok, bytes} -> {conn, [{:send, bytes}]}
+      # No record numbers left: nothing can be sent, not even an empty datagram
       {:error, :sequence_exhausted} -> {conn, []}
     end
   end

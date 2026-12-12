@@ -151,6 +151,28 @@ defmodule HeDTLS.Handshake.ServerTest do
                refused(extensions: extensions(supported_groups: {:raw, <<0, 2, 0x11EC::16>>}))
     end
 
+    # RFC 8422, 5.1.1: an ECDSA certificate's curve must be in the
+    # client's supported_groups too (OpenSSL with -curves X25519 refuses a
+    # P-256 certificate otherwise)
+    test "an ECDSA certificate on a curve the client didn't list" do
+      assert {:handshake_failure, _} =
+               refused(extensions: extensions(supported_groups: [:x25519]))
+
+      pair =
+        Pair.connect(Pair.config(),
+          extensions: extensions(supported_groups: [:x25519, :secp256r1])
+        )
+
+      assert HeDTLS.info(pair.conn).group == :x25519
+
+      pair =
+        Pair.connect(Pair.config(key_type: :rsa),
+          extensions: extensions(supported_groups: [:x25519])
+        )
+
+      assert pair.client.server_finished == :ok
+    end
+
     test "no supported_groups extension: the server's first curve" do
       pair = Pair.connect(Pair.config(), extensions: extensions(supported_groups: :drop))
       assert HeDTLS.info(pair.conn).group == :x25519

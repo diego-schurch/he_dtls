@@ -157,6 +157,14 @@ defmodule HeDTLS.Scenarios.RecordsTest do
       assert HeDTLS.send(pair.conn, "and more") == {:error, :sequence_exhausted}
     end
 
+    # Security review: with no record numbers left, closing can't send an
+    # alert, and doesn't send an empty datagram instead
+    test "closing after the last record number" do
+      pair = connected()
+      :atomics.put(pair.conn.write.counter, 1, Record.max_sequence() + 1)
+      assert HeDTLS.close(pair.conn) |> elem(1) == [{:closed, :normal}]
+    end
+
     test "the client's last record numbers are read" do
       pair = connected()
       top = Record.max_sequence()

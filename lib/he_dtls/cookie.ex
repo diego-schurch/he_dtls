@@ -73,6 +73,9 @@ defmodule HeDTLS.Cookie do
     * `:drop` - something that starts like a ClientHello but is truncated or
       broken
 
+  A later piece of a fragmented ClientHello is `:not_hello`: it belongs to
+  the connection made from the first piece, if there is one.
+
   `valid?` gets the ClientHello random and the cookie; `make` gets the
   random. `HeDTLS.check_hello/4` passes the HMAC versions; tests can pass
   others. Only the start of the ClientHello is read, up to the cookie, so a
@@ -96,8 +99,9 @@ defmodule HeDTLS.Cookie do
   defp check_hello(datagram, valid?, make) do
     with {:ok, [record | _]} <- first_record(datagram),
          {:ok, %Record{epoch: 0, type: :handshake} = record} <- Record.decode(record),
-         {:ok, [%Handshake{type: :client_hello, fragment_offset: 0} = fragment | _]} <-
+         {:ok, [%Handshake{type: :client_hello} = fragment | _]} <-
            Handshake.decode_fragments(record.fragment),
+         :first <- first_piece(fragment),
          {:ok, random, cookie} <- random_and_cookie(fragment.fragment) do
       if valid?.(random, cookie) do
         :new
@@ -105,6 +109,7 @@ defmodule HeDTLS.Cookie do
         {:reply, hello_verify_request(record.sequence, fragment.message_seq, make.(random))}
       end
     else
+      :later -> :not_hello
       _ -> :drop
     end
   end
@@ -122,6 +127,14 @@ defmodule HeDTLS.Cookie do
 
   defp client_hello?(<<22, _version::16, 0::16, _::binary>>), do: true
   defp client_hello?(_datagram), do: false
+
+  # Whether a ClientHello piece is the first one. A later piece only
+  # matters to a connection made from the first, so it isn't a new hello.
+  #
+  #   first_piece(%Handshake{fragment_offset: 0})   #=> :first
+  #   first_piece(%Handshake{fragment_offset: 203}) #=> :later
+  defp first_piece(%Handshake{fragment_offset: 0}), do: :first
+  defp first_piece(%Handshake{}), do: :later
 
   # The first complete record, if there is one.
   #
