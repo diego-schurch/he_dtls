@@ -4,8 +4,8 @@ defmodule HeDTLS do
   client sends, and it returns the datagrams to send back, the decrypted data
   and the timers to set.
 
-  Work in progress: the handshake works with nothing lost; retransmission,
-  reassembly and client certificates are still to come.
+  Work in progress: the handshake works over a lossy network; client
+  certificates are still to come.
 
   ## Actions
 
@@ -106,8 +106,12 @@ defmodule HeDTLS do
   def handle_datagram(conn, datagram), do: HeDTLS.Connection.handle_datagram(conn, datagram)
 
   @doc """
-  Handles the retransmit timer firing. Retransmission comes in phase 5;
-  for now there is never a timer, and this does nothing.
+  Handles the retransmit timer firing: call it when the time of the last
+  `{:timer, ms}` action has passed. While the handshake waits for the
+  client, this sends our flight again and sets a longer timer (doubling up
+  to the `:retransmit` maximum). At other times it does nothing. HeDTLS
+  never gives up by itself: end a handshake that takes too long by
+  dropping the conn.
 
   ## Examples
 
@@ -119,7 +123,7 @@ defmodule HeDTLS do
 
   """
   @spec handle_timeout(HeDTLS.Connection.t()) :: {HeDTLS.Connection.t(), [action()]}
-  def handle_timeout(conn), do: {conn, []}
+  def handle_timeout(conn), do: HeDTLS.Connection.handle_timeout(conn)
 
   @doc """
   Encrypts `data` as one record in one datagram, at most 16384 bytes.

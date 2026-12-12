@@ -37,7 +37,10 @@ defmodule HeDTLS.Test.ScriptedClient do
             write: nil,
             read: nil,
             master_secret: nil,
-            server_finished: nil
+            server_finished: nil,
+            cookie: "",
+            last_flight: [],
+            epoch_seqs: %{}
 
   @type t() :: %__MODULE__{
           random: <<_::256>>,
@@ -48,14 +51,19 @@ defmodule HeDTLS.Test.ScriptedClient do
           epoch: non_neg_integer(),
           record_seq: non_neg_integer(),
           message_seq: non_neg_integer(),
-          transcript: [binary()],
+          transcript: [{:client, binary()} | {:server, non_neg_integer(), binary()}],
           server: %{optional(atom()) => Messages.message()},
           pieces: map(),
           seen: MapSet.t(),
           write: Protection.t() | nil,
           read: Protection.t() | nil,
           master_secret: binary() | nil,
-          server_finished: nil | :ok | :bad
+          server_finished: nil | :ok | :bad,
+          cookie: binary(),
+          last_flight: [
+            {non_neg_integer(), :change_cipher_spec | {Messages.message(), non_neg_integer()}}
+          ],
+          epoch_seqs: %{optional(non_neg_integer()) => non_neg_integer()}
         }
 
   @typedoc "What `read/1` finds in a datagram, in order."
@@ -121,7 +129,47 @@ defmodule HeDTLS.Test.ScriptedClient do
     }
 
     # Only the last ClientHello counts in the transcript (RFC 6347, 4.2.1)
-    handshake(%{client | transcript: []}, hello)
+    client = %{
+      client
+      | transcript: [],
+        cookie: cookie,
+        last_flight: [{0, {hello, client.message_seq}}]
+    }
+
+    handshake(client, hello)
+  end
+
+  @doc """
+  Sends the client's last flight again, the way a client does when its
+  retransmit timer fires: the same messages with the same message_seq, in
+  new records (each epoch's record numbers carry on). `fragment_size: n`
+  cuts every message into pieces of at most `n` bytes.
+
+  ## Examples
+
+      iex> client = HeDTLS.Test.ScriptedClient.new()
+      iex> {client, first} = HeDTLS.Test.ScriptedClient.client_hello(client)
+      iex> {_client, again} = HeDTLS.Test.ScriptedClient.resend_flight(client)
+      iex> <<_::binary-size(11), rest::binary>> = first
+      iex> <<22, 254, 253, 0, 0, 0, 0, 0, 0, 0, 1, ^rest::binary>> = again
+
+  """
+  @spec resend_flight(t(), keyword()) :: {t(), binary()}
+  def resend_flight(%__MODULE__{last_flight: flight} = client, options \\ []) do
+    {datagrams, client} =
+      Enum.map_reduce(flight, client, fn {epoch, item}, client ->
+        at_epoch(client, epoch, fn client ->
+          case item do
+            :change_cipher_spec ->
+              swap(record(client, :change_cipher_spec, ChangeCipherSpec.encode()))
+
+            {message, seq} ->
+              swap(fragments(client, message, seq, options))
+          end
+        end)
+      end)
+
+    {client, IO.iodata_to_binary(datagrams)}
   end
 
   @doc """
@@ -141,23 +189,52 @@ defmodule HeDTLS.Test.ScriptedClient do
   @spec handshake(t(), Messages.message(), keyword()) :: {t(), binary()}
   def handshake(%__MODULE__{} = client, message, options \\ []) do
     {:ok, body} = Messages.encode(message)
+    {client, records} = fragments(client, message, client.message_seq, options)
+    whole = whole_message(Messages.type(message), client.message_seq, body)
 
-    fragments =
+    {%{
+       client
+       | message_seq: client.message_seq + 1,
+         transcript: [{:client, whole} | client.transcript]
+     }, records}
+  end
+
+  # Encodes a message with a given message_seq into records, cut by
+  # `:fragment_size`, without touching the transcript or message counter.
+  #
+  #   fragments(client, %Finished{...}, 3, []) #=> {client, <<22, ...>>}
+  defp fragments(client, message, seq, options) do
+    {:ok, body} = Messages.encode(message)
+
+    pieces =
       for {offset, chunk} <- chunks(body, Keyword.get(options, :fragment_size)) do
         Handshake.encode_fragment(%Handshake{
           type: Messages.type(message),
           length: byte_size(body),
-          message_seq: client.message_seq,
+          message_seq: seq,
           fragment_offset: offset,
           fragment: chunk
         })
       end
 
-    {records, client} = Enum.map_reduce(fragments, client, &swap(record(&2, :handshake, &1)))
-    whole = whole_message(Messages.type(message), client.message_seq, body)
+    {records, client} = Enum.map_reduce(pieces, client, &swap(record(&2, :handshake, &1)))
+    {client, IO.iodata_to_binary(records)}
+  end
 
-    {%{client | message_seq: client.message_seq + 1, transcript: [whole | client.transcript]},
-     IO.iodata_to_binary(records)}
+  # Runs `fun` with the client writing in `epoch`, keeping each epoch's
+  # record counter. `fun` returns {result, client}.
+  #
+  #   at_epoch(%{client | epoch: 1}, 0, fun) #=> {result, client} with epoch 1 again
+  defp at_epoch(%{epoch: epoch} = client, epoch, fun), do: fun.(client)
+
+  defp at_epoch(client, epoch, fun) do
+    saved = Map.put(client.epoch_seqs, client.epoch, client.record_seq)
+    switched = %{client | epoch: epoch, record_seq: Map.get(saved, epoch, 0)}
+    {result, done} = fun.(switched)
+    seqs = Map.put(saved, epoch, done.record_seq)
+
+    {result,
+     %{done | epoch: client.epoch, record_seq: Map.fetch!(seqs, client.epoch), epoch_seqs: seqs}}
   end
 
   @doc """
@@ -206,7 +283,8 @@ defmodule HeDTLS.Test.ScriptedClient do
   certificate first (raises if it's wrong), and makes the keys of epoch 1.
 
   Options, to break the flight on purpose: `:public_key` (the ECDHE key
-  sent), `:verify_data` (the Finished sent).
+  sent), `:verify_data` (the Finished sent). `:fragment_size` cuts the
+  messages into pieces.
 
   ## Examples
 
@@ -230,7 +308,9 @@ defmodule HeDTLS.Test.ScriptedClient do
     {:ok, pre_master} = KeyExchange.shared_secret(exchange.group, private, exchange.public_key)
 
     sent_key = Keyword.get(options, :public_key, ours)
-    {client, key_exchange} = handshake(client, %ClientKeyExchange{public_key: sent_key})
+    exchange_message = %ClientKeyExchange{public_key: sent_key}
+    exchange_seq = client.message_seq
+    {client, key_exchange} = handshake(client, exchange_message, options)
 
     master =
       if List.keymember?(hello.extensions, :extended_master_secret, 0),
@@ -249,15 +329,33 @@ defmodule HeDTLS.Test.ScriptedClient do
     {:ok, read} = Protection.new(suite.aead, keys.server_write_key, keys.server_write_iv)
 
     {client, change} = change_cipher_spec(client)
-    client = %{client | epoch: 1, record_seq: 0, write: write, read: read, master_secret: master}
+
+    client = %{
+      client
+      | epoch: 1,
+        record_seq: 0,
+        write: write,
+        read: read,
+        master_secret: master,
+        epoch_seqs: Map.put(client.epoch_seqs, 0, client.record_seq)
+    }
 
     verify_data =
       Keyword.get_lazy(options, :verify_data, fn ->
         PRF.verify_data(suite.prf, master, :client, :crypto.hash(suite.prf, transcript(client)))
       end)
 
-    {client, finished} = handshake(client, %Finished{verify_data: verify_data})
-    {client, key_exchange <> change <> finished}
+    finished_message = %Finished{verify_data: verify_data}
+    finished_seq = client.message_seq
+    {client, finished} = handshake(client, finished_message, options)
+
+    flight = [
+      {0, {exchange_message, exchange_seq}},
+      {0, :change_cipher_spec},
+      {1, {finished_message, finished_seq}}
+    ]
+
+    {%{client | last_flight: flight}, key_exchange <> change <> finished}
   end
 
   @doc """
@@ -285,7 +383,8 @@ defmodule HeDTLS.Test.ScriptedClient do
 
   """
   @spec transcript(t()) :: [binary()]
-  def transcript(%__MODULE__{transcript: transcript}), do: Enum.reverse(transcript)
+  def transcript(%__MODULE__{transcript: transcript}),
+    do: transcript |> Enum.reverse() |> Enum.map(&elem(&1, tuple_size(&1) - 1))
 
   @doc """
   Sends a ChangeCipherSpec record.
@@ -422,7 +521,7 @@ defmodule HeDTLS.Test.ScriptedClient do
         {[item],
          %{
            client
-           | transcript: [whole | client.transcript],
+           | transcript: add_server(client.transcript, seq, whole),
              seen: MapSet.put(client.seen, seq),
              server: Map.put(client.server, Messages.type(message), message)
          }}
@@ -457,6 +556,18 @@ defmodule HeDTLS.Test.ScriptedClient do
   end
 
   defp check_finished(client, _message), do: client
+
+  # Adds a server message to the transcript (newest first) in message_seq
+  # order: a lost and resent message can complete after later ones of the
+  # same flight, but the transcript must list them in order.
+  #
+  #   add_server([{:server, 3, c}], 2, b) #=> [{:server, 3, c}, {:server, 2, b}]
+  defp add_server(transcript, seq, whole) do
+    {newer, rest} =
+      Enum.split_while(transcript, &match?({:server, later, _} when later > seq, &1))
+
+    newer ++ [{:server, seq, whole} | rest]
+  end
 
   # A message as the transcript keeps it: one fragment holding all of it.
   #

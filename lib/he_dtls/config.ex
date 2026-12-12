@@ -17,7 +17,8 @@ defmodule HeDTLS.Config do
     * `:cipher_suites` - AEADs in our order of preference (default
       `[:aes_128_gcm, :chacha20_poly1305, :aes_256_gcm]`).
     * `:groups` - ECDHE groups in our order (default `[:x25519, :secp256r1]`).
-    * `:max_datagram_size` - the largest datagram we send (default 1200).
+    * `:max_datagram_size` - the largest datagram we send, 100 to 65507
+      (default 1200).
     * `:retransmit` - `[initial: ms, max: ms]` for the retransmission timer
       (default `[initial: 1_000, max: 60_000]`).
     * `:cookie_secret` - at least 16 bytes for HelloVerifyRequest cookies;
@@ -133,7 +134,7 @@ defmodule HeDTLS.Config do
           &subset?(&1, HeDTLS.Crypto.KeyExchange.groups())
         ),
       max_datagram_size:
-        check!(options, :max_datagram_size, 1200, &(is_integer(&1) and &1 in 256..65_507)),
+        check!(options, :max_datagram_size, 1200, &(is_integer(&1) and &1 in 100..65_507)),
       retransmit: retransmit!(options),
       verify: verify,
       cacerts: cacerts,

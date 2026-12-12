@@ -5,9 +5,10 @@ defmodule HeDTLS.Test.OtpClient do
 
   The server side is a small process that does what Heliostat will do:
   `HeDTLS.check_hello/3` for every datagram, one conn per client address,
-  and the conn's actions carried out. Everything but `{:send, _}` is sent
-  to the test process as `{:he_dtls, action}`, plus
-  `{:he_dtls, :hello_verify_request}` for each cookie reply.
+  and the conn's actions carried out, timers included. Everything but
+  `{:send, _}` and `{:timer, _}` is sent to the test process as
+  `{:he_dtls, action}`, plus `{:he_dtls, :hello_verify_request}` for each
+  cookie reply.
 
       {:ok, server, port} = OtpClient.start_server(config)
       {:ok, socket} = OtpClient.connect(port, cacerts: [...])
@@ -61,6 +62,50 @@ defmodule HeDTLS.Test.OtpClient do
   end
 
   @doc """
+  Starts a UDP proxy in front of the server on `server_port`, with a
+  `HeDTLS.Test.LossyPipe` each way (`:c2s` and `:s2c` options). Connect
+  the client to the port it returns. Datagrams a pipe holds back are let
+  out every 20 ms.
+
+  ## Examples
+
+      iex> {:ok, _server, port} = HeDTLS.Test.OtpClient.start_server(HeDTLS.Test.Pair.config())
+      iex> {:ok, proxy_port} = HeDTLS.Test.OtpClient.start_proxy(port, c2s: [drop: 5])
+      iex> proxy_port != port
+      true
+
+  """
+  @spec start_proxy(:inet.port_number(), keyword()) :: {:ok, :inet.port_number()}
+  def start_proxy(server_port, options) do
+    owner = self()
+    proxy = spawn_link(fn -> proxy_init(server_port, options, owner) end)
+
+    receive do
+      {:proxy_port, ^proxy, port} -> {:ok, port}
+    end
+  end
+
+  @doc """
+  The server's conns by client address, for failure messages.
+
+  ## Examples
+
+      iex> {:ok, server, _port} = HeDTLS.Test.OtpClient.start_server(HeDTLS.Test.Pair.config())
+      iex> HeDTLS.Test.OtpClient.conns(server)
+      %{}
+
+  """
+  @spec conns(pid()) :: %{term() => HeDTLS.Connection.t()}
+  def conns(server) do
+    ref = make_ref()
+    send(server, {:conns, self(), ref})
+
+    receive do
+      {^ref, conns} -> conns
+    end
+  end
+
+  @doc """
   Asks the server to send `data` to its one client with `HeDTLS.send/2`.
 
   ## Examples
@@ -80,6 +125,62 @@ defmodule HeDTLS.Test.OtpClient do
     end
   end
 
+  # Opens the proxy's two sockets (one facing the client, one facing the
+  # server) and starts its loop.
+  #
+  #   proxy_init(4433, [c2s: [drop: 5]], owner) #=> loops forever
+  defp proxy_init(server_port, options, owner) do
+    {:ok, front} = :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}])
+    {:ok, back} = :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}])
+    {:ok, port} = :inet.port(front)
+    send(owner, {:proxy_port, self(), port})
+    Process.send_after(self(), :flush, 20)
+
+    proxy_loop(%{
+      front: front,
+      back: back,
+      server: server_port,
+      client: nil,
+      c2s: HeDTLS.Test.LossyPipe.new(Keyword.get(options, :c2s, [])),
+      s2c: HeDTLS.Test.LossyPipe.new(Keyword.get(options, :s2c, []))
+    })
+  end
+
+  # Moves datagrams through the pipes: client to server on `front`, server
+  # to client on `back`.
+  #
+  #   proxy_loop(state) #=> loops forever
+  defp proxy_loop(state) do
+    receive do
+      {:udp, socket, ip, port, datagram} when socket == state.front ->
+        {pipe, out} = HeDTLS.Test.LossyPipe.push(state.c2s, datagram)
+        state = %{state | c2s: pipe, client: {ip, port}}
+        Enum.each(out, &:gen_udp.send(state.back, {127, 0, 0, 1}, state.server, &1))
+        proxy_loop(state)
+
+      {:udp, socket, _ip, _port, datagram} when socket == state.back ->
+        {pipe, out} = HeDTLS.Test.LossyPipe.push(state.s2c, datagram)
+        to_client(state, out)
+        proxy_loop(%{state | s2c: pipe})
+
+      :flush ->
+        {c2s, up} = HeDTLS.Test.LossyPipe.flush(state.c2s)
+        {s2c, down} = HeDTLS.Test.LossyPipe.flush(state.s2c)
+        Enum.each(up, &:gen_udp.send(state.back, {127, 0, 0, 1}, state.server, &1))
+        to_client(state, down)
+        Process.send_after(self(), :flush, 20)
+        proxy_loop(%{state | c2s: c2s, s2c: s2c})
+    end
+  end
+
+  # Sends datagrams to the client, once its address is known.
+  #
+  #   to_client(%{client: {ip, port}} = state, [datagram]) #=> :ok
+  defp to_client(%{client: nil}, _datagrams), do: :ok
+
+  defp to_client(%{client: {ip, port}} = state, datagrams),
+    do: Enum.each(datagrams, &:gen_udp.send(state.front, ip, port, &1))
+
   # Opens the socket, tells the owner the port, and starts the loop.
   #
   #   init(config, owner) #=> loops forever
@@ -87,7 +188,7 @@ defmodule HeDTLS.Test.OtpClient do
     {:ok, socket} = :gen_udp.open(0, [:binary, active: true, ip: {127, 0, 0, 1}])
     {:ok, port} = :inet.port(socket)
     send(owner, {:port, self(), port})
-    loop(%{config: config, owner: owner, socket: socket, conns: %{}})
+    loop(%{config: config, owner: owner, socket: socket, conns: %{}, timers: %{}})
   end
 
   # Handles datagrams from clients and send requests from the test.
@@ -100,6 +201,13 @@ defmodule HeDTLS.Test.OtpClient do
 
       {:send_data, from, ref, data} ->
         send(from, {ref, send_data_now(state, data)})
+        loop(state)
+
+      {:timeout, peer, ref} ->
+        loop(timeout(state, peer, ref))
+
+      {:conns, from, ref} ->
+        send(from, {ref, state.conns})
         loop(state)
     end
   end
@@ -129,17 +237,53 @@ defmodule HeDTLS.Test.OtpClient do
   # Gives a datagram to a conn and carries out its actions.
   #
   #   handle(state, peer, conn, datagram) #=> %{state | conns: %{peer => conn}}
-  defp handle(state, {ip, port} = peer, conn, datagram) do
+  defp handle(state, peer, conn, datagram) do
     {conn, actions} = HeDTLS.handle_datagram(conn, datagram)
+    carry_out(%{state | conns: Map.put(state.conns, peer, conn)}, peer, actions)
+  end
 
-    for action <- actions do
-      case action do
-        {:send, bytes} -> :ok = :gen_udp.send(state.socket, ip, port, bytes)
-        other -> send(state.owner, {:he_dtls, other})
-      end
+  # The conn's timer fired: if it is still the current one, tell the conn.
+  #
+  #   timeout(state, peer, ref) #=> state
+  defp timeout(state, peer, ref) do
+    with %{^peer => ^ref} <- state.timers, {:ok, conn} <- Map.fetch(state.conns, peer) do
+      {conn, actions} = HeDTLS.handle_timeout(conn)
+
+      state = %{
+        state
+        | conns: Map.put(state.conns, peer, conn),
+          timers: Map.delete(state.timers, peer)
+      }
+
+      carry_out(state, peer, actions)
+    else
+      _ -> state
     end
+  end
 
-    %{state | conns: Map.put(state.conns, peer, conn)}
+  # Carries out a conn's actions: datagrams go out, timers are set or
+  # cancelled (a newer timer replaces an older one), the rest goes to the
+  # owner.
+  #
+  #   carry_out(state, peer, [{:send, d}, {:timer, 1000}]) #=> state
+  defp carry_out(state, {ip, port} = peer, actions) do
+    Enum.reduce(actions, state, fn
+      {:send, bytes}, state ->
+        :ok = :gen_udp.send(state.socket, ip, port, bytes)
+        state
+
+      {:timer, :cancel}, state ->
+        %{state | timers: Map.delete(state.timers, peer)}
+
+      {:timer, ms}, state ->
+        ref = make_ref()
+        Process.send_after(self(), {:timeout, peer, ref}, ms)
+        %{state | timers: Map.put(state.timers, peer, ref)}
+
+      other, state ->
+        send(state.owner, {:he_dtls, other})
+        state
+    end)
   end
 
   # Sends application data to the only client.

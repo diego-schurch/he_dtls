@@ -86,6 +86,36 @@ defmodule HeDTLS.Interop.OtpClientTest do
     assert :established in events
   end
 
+  # OT-05: OTP's client through a proxy that drops, delays and duplicates
+  # datagrams both ways, for many seeds. Only the handshake is checked:
+  # DTLS doesn't resend application data. OTP's own timer doubles from 1 s
+  # and never resets within a handshake, so heavy loss (1 in 5) can make a
+  # handshake wait for minutes; 1 in 10 keeps each run under a minute.
+  @tag timeout: 900_000
+  test "handshakes through a lossy proxy" do
+    roots = Certs.get(:ecdsa).client.cacerts
+    faults = [drop: 10, delay: 5, duplicate: 5]
+
+    for seed <- 1..20 do
+      {:ok, server, port} = OtpClient.start_server(Pair.config())
+
+      {:ok, proxy} =
+        OtpClient.start_proxy(port, c2s: [seed: seed] ++ faults, s2c: [seed: -seed] ++ faults)
+
+      case OtpClient.connect(proxy, [cacerts: roots], 60_000) do
+        {:ok, socket} ->
+          assert_receive {:he_dtls, :established}, 5_000
+          :ssl.close(socket)
+
+        other ->
+          states = for {_peer, conn} <- OtpClient.conns(server), do: conn.state
+          flunk("seed #{seed}: #{inspect(other)}, server conns #{inspect(states)}")
+      end
+
+      _ = events()
+    end
+  end
+
   test "the client closing" do
     {:ok, _server, port} = OtpClient.start_server(Pair.config())
     {:ok, socket} = OtpClient.connect(port, cacerts: Certs.get(:ecdsa).client.cacerts)
