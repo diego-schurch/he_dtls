@@ -163,8 +163,9 @@ defmodule HeDTLS do
   def close(conn), do: HeDTLS.Connection.close(conn)
 
   @doc """
-  What the handshake negotiated: the cipher suite's name, the curve, the
-  client certificate (always `nil` until phase 7) and the state.
+  What the handshake negotiated: the version, the cipher suite's name, the
+  curve, the client certificate (DER, or `nil` when none was asked for or
+  sent) and the state.
 
   ## Examples
 

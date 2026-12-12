@@ -11,6 +11,11 @@ defmodule HeDTLS.Crypto.Chain do
   have at most `verify_depth` certificates between the leaf and the trusted
   one.
 
+  A leaf that is itself one of the configured CA certificates is trusted on
+  its own (a pinned certificate, often self-signed), as OpenSSL, GnuTLS and
+  OTP's `:ssl` do; only its dates are checked, since there is no path to
+  validate. The rest of the client's chain is then ignored.
+
   The leaf must also be fit for client authentication: if it has a key
   usage extension, digitalSignature; if it has an extended key usage
   extension, clientAuth (or anyExtendedKeyUsage).
@@ -33,7 +38,8 @@ defmodule HeDTLS.Crypto.Chain do
     * `:unknown_ca` - no configured CA certificate issued the chain, or it
       is longer than `depth` (a chain of more than `depth + 2` certificates
       is refused before any signature is checked)
-    * `:certificate_expired` - outside its validity dates
+    * `:certificate_expired` - outside its validity dates (a pinned leaf
+      included)
     * `:unsupported_certificate` - the leaf may not be used for client
       authentication
 
@@ -41,6 +47,10 @@ defmodule HeDTLS.Crypto.Chain do
 
       iex> HeDTLS.Crypto.Chain.validate([<<1, 2, 3>>], [], 4)
       {:error, :bad_certificate}
+
+      iex> %{cert: cert} = :public_key.pkix_test_root_cert(~c"pinned", [])
+      iex> HeDTLS.Crypto.Chain.validate([cert], [cert], 4)
+      :ok
 
   """
   @spec validate([binary()], [binary()], non_neg_integer()) :: :ok | {:error, atom()}
@@ -52,8 +62,7 @@ defmodule HeDTLS.Crypto.Chain do
 
   def validate([leaf | rest], cacerts, depth) do
     with :ok <- decodes([leaf | rest]),
-         {:ok, anchor, path} <- build(leaf, rest, cacerts, depth + 1, []),
-         :ok <- check_path(anchor, path, depth) do
+         :ok <- trusted(leaf, rest, cacerts, depth) do
       check_usage(leaf)
     end
   catch
@@ -64,6 +73,37 @@ defmodule HeDTLS.Crypto.Chain do
   end
 
   def validate([], _cacerts, _depth), do: {:error, :bad_certificate}
+
+  # Whether the leaf is trusted: pinned (listed in `cacerts` itself) and
+  # within its dates, or with a valid path up to a configured CA.
+  #
+  #   trusted(leaf, [], [leaf], 4) #=> :ok
+  #   trusted(leaf, [intermediate], [root], 4) #=> :ok
+  defp trusted(leaf, rest, cacerts, depth) do
+    if leaf in cacerts do
+      check_dates(leaf)
+    else
+      with {:ok, anchor, path} <- build(leaf, rest, cacerts, depth + 1, []) do
+        check_path(anchor, path, depth)
+      end
+    end
+  end
+
+  # A pinned certificate's dates, the one check path validation would have
+  # made on it.
+  #
+  #   check_dates(current) #=> :ok
+  #   check_dates(expired) #=> {:error, :certificate_expired}
+  defp check_dates(cert) do
+    {:OTPCertificate, tbs, _algorithm, _signature} = :public_key.pkix_decode_cert(cert, :otp)
+    {:Validity, from, to} = elem(tbs, 5)
+    now = :calendar.datetime_to_gregorian_seconds(:calendar.universal_time())
+
+    if :pubkey_cert.time_str_2_gregorian_sec(from) <= now and
+         now <= :pubkey_cert.time_str_2_gregorian_sec(to),
+       do: :ok,
+       else: {:error, :certificate_expired}
+  end
 
   # Every certificate must decode.
   #
