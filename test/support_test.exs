@@ -8,6 +8,7 @@ defmodule HeDTLS.Test.SupportTest do
   doctest HeDTLS.Test.Vectors
   doctest HeDTLS.Test.LossyPipe
   doctest HeDTLS.Test.ScriptedClient
+  doctest HeDTLS.Test.Certs
 
   @wycheproof ~w(
     aes_gcm_test.json chacha20_poly1305_test.json x25519_test.json

@@ -1,7 +1,7 @@
 defmodule HeDTLS.Test.ScriptedClient do
   @moduledoc """
   A DTLS client driven by hand, for tests: it builds exactly the records a
-  test asks for, in plaintext, and reads what comes back.
+  test asks for, and reads what comes back.
 
   It keeps the counters a real client keeps (handshake message_seq and
   record sequence number), so a test only says what to send:
@@ -11,28 +11,51 @@ defmodule HeDTLS.Test.ScriptedClient do
       # ...give `datagram` to the server, then read its reply:
       ScriptedClient.read(reply)
 
-  Record protection comes in phase 3; until then everything is epoch 0.
+  It can also do a real client's crypto: `receive/2` keeps the server's
+  messages and the transcript, `client_flight/2` sends ClientKeyExchange,
+  ChangeCipherSpec and an encrypted Finished, and later records are
+  encrypted and decrypted with the keys of epoch 1.
   """
 
-  alias HeDTLS.{Alert, ChangeCipherSpec, Handshake, Record}
-  alias HeDTLS.Handshake.{ClientHello, Extensions, Messages}
+  alias HeDTLS.{Alert, ChangeCipherSpec, CipherSuites, Handshake, Record}
+  alias HeDTLS.Crypto.{KeyExchange, PRF, Signature}
+  alias HeDTLS.Handshake.{ClientHello, ClientKeyExchange, Extensions, Finished, Messages}
+  alias HeDTLS.Record.Protection
 
   defstruct random: nil,
             cipher_suites: nil,
             extensions: nil,
             record_version: :dtls1_2,
+            client_version: 0xFEFD,
             epoch: 0,
             record_seq: 0,
-            message_seq: 0
+            message_seq: 0,
+            transcript: [],
+            server: %{},
+            pieces: %{},
+            seen: MapSet.new(),
+            write: nil,
+            read: nil,
+            master_secret: nil,
+            server_finished: nil
 
   @type t() :: %__MODULE__{
           random: <<_::256>>,
           cipher_suites: [0..0xFFFF],
           extensions: [Extensions.extension()],
           record_version: :dtls1_0 | :dtls1_2,
+          client_version: 0..0xFFFF,
           epoch: non_neg_integer(),
           record_seq: non_neg_integer(),
-          message_seq: non_neg_integer()
+          message_seq: non_neg_integer(),
+          transcript: [binary()],
+          server: %{optional(atom()) => Messages.message()},
+          pieces: map(),
+          seen: MapSet.t(),
+          write: Protection.t() | nil,
+          read: Protection.t() | nil,
+          master_secret: binary() | nil,
+          server_finished: nil | :ok | :bad
         }
 
   @typedoc "What `read/1` finds in a datagram, in order."
@@ -50,8 +73,9 @@ defmodule HeDTLS.Test.ScriptedClient do
   @doc """
   Creates a client. Options: `:random` (32 bytes, fixed by default so tests
   read the same every run), `:cipher_suites`, `:extensions` (raw
-  `{type, data}` pairs; by default the ones a modern client sends) and
-  `:record_version` for its records.
+  `{type, data}` pairs; by default the ones a modern client sends),
+  `:record_version` for its records and `:client_version` for its
+  ClientHello (DTLS 1.2 by default).
 
   ## Examples
 
@@ -66,7 +90,8 @@ defmodule HeDTLS.Test.ScriptedClient do
       random: Keyword.get(options, :random, :crypto.hash(:sha256, "HeDTLS scripted client")),
       cipher_suites: Keyword.get(options, :cipher_suites, @cipher_suites),
       extensions: Keyword.get_lazy(options, :extensions, &default_extensions/0),
-      record_version: Keyword.get(options, :record_version, :dtls1_2)
+      record_version: Keyword.get(options, :record_version, :dtls1_2),
+      client_version: Keyword.get(options, :client_version, 0xFEFD)
     }
   end
 
@@ -86,7 +111,7 @@ defmodule HeDTLS.Test.ScriptedClient do
   @spec client_hello(t(), binary()) :: {t(), binary()}
   def client_hello(%__MODULE__{} = client, cookie \\ "") do
     hello = %ClientHello{
-      version: 0xFEFD,
+      version: client.client_version,
       random: client.random,
       session_id: "",
       cookie: cookie,
@@ -95,7 +120,8 @@ defmodule HeDTLS.Test.ScriptedClient do
       extensions: client.extensions
     }
 
-    handshake(client, hello)
+    # Only the last ClientHello counts in the transcript (RFC 6347, 4.2.1)
+    handshake(%{client | transcript: []}, hello)
   end
 
   @doc """
@@ -128,8 +154,138 @@ defmodule HeDTLS.Test.ScriptedClient do
       end
 
     {records, client} = Enum.map_reduce(fragments, client, &swap(record(&2, :handshake, &1)))
-    {%{client | message_seq: client.message_seq + 1}, IO.iodata_to_binary(records)}
+    whole = whole_message(Messages.type(message), client.message_seq, body)
+
+    {%{client | message_seq: client.message_seq + 1, transcript: [whole | client.transcript]},
+     IO.iodata_to_binary(records)}
   end
+
+  @doc """
+  Reads a datagram from the server the way a real client does: decrypts
+  epoch 1 records once `client_flight/2` has made the keys, puts handshake
+  fragments back together, and keeps each new server message (for the
+  transcript, and in `client.server` by type). A server Finished is checked
+  against the transcript; `client.server_finished` becomes `:ok` or `:bad`.
+
+  Returns the client and the items, as `read/1` gives them, with
+  reassembled messages as `{:handshake, seq, message}`.
+
+  ## Examples
+
+      iex> client = HeDTLS.Test.ScriptedClient.new()
+      iex> {client, items} = HeDTLS.Test.ScriptedClient.receive(client, <<21, 254, 253, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 40>>)
+      iex> {items, client.transcript}
+      {[{:alert, :fatal, :handshake_failure}], []}
+
+  """
+  @spec receive(t(), iodata()) :: {t(), [item()]}
+  def receive(%__MODULE__{} = client, datagram) do
+    {records, tail} =
+      case Record.split(IO.iodata_to_binary(datagram)) do
+        {:ok, records} -> {records, []}
+        {:error, reason, records} -> {records, [{:bad_record, reason}]}
+      end
+
+    {items, client} =
+      Enum.flat_map_reduce(records, client, fn bytes, client ->
+        with {:ok, record} <- Record.decode(bytes),
+             {:ok, record} <- unprotect(client, record) do
+          record |> read_content() |> Enum.flat_map_reduce(client, &keep/2)
+        else
+          {:error, reason} -> {[{:bad_record, reason}], client}
+        end
+      end)
+
+    {client, items ++ tail}
+  end
+
+  @doc """
+  Sends the client's second flight once the server's has been received:
+  ClientKeyExchange, ChangeCipherSpec and an encrypted Finished, in one
+  datagram. Checks the ServerKeyExchange signature against the server
+  certificate first (raises if it's wrong), and makes the keys of epoch 1.
+
+  Options, to break the flight on purpose: `:public_key` (the ECDHE key
+  sent), `:verify_data` (the Finished sent).
+
+  ## Examples
+
+      # See HeDTLS.Test.Pair.connect/2, which runs a whole handshake.
+      iex> is_function(&HeDTLS.Test.ScriptedClient.client_flight/2)
+      true
+
+  """
+  @spec client_flight(t(), keyword()) :: {t(), binary()}
+  def client_flight(%__MODULE__{server: server} = client, options \\ []) do
+    %{server_hello: hello, certificate: certificate, server_key_exchange: exchange} = server
+    {:ok, suite} = CipherSuites.fetch(hello.cipher_suite)
+
+    params =
+      Signature.server_params(client.random, hello.random, exchange.group, exchange.public_key)
+
+    public_key = Signature.certificate_public_key(hd(certificate.certificates))
+    :ok = Signature.verify(exchange.scheme, public_key, params, exchange.signature)
+
+    {:ok, {ours, private}} = KeyExchange.generate(exchange.group)
+    {:ok, pre_master} = KeyExchange.shared_secret(exchange.group, private, exchange.public_key)
+
+    sent_key = Keyword.get(options, :public_key, ours)
+    {client, key_exchange} = handshake(client, %ClientKeyExchange{public_key: sent_key})
+
+    master =
+      if List.keymember?(hello.extensions, :extended_master_secret, 0),
+        do:
+          PRF.extended_master_secret(
+            suite.prf,
+            pre_master,
+            PRF.session_hash(suite.prf, transcript(client))
+          ),
+        else: PRF.master_secret(suite.prf, pre_master, client.random, hello.random)
+
+    keys =
+      PRF.keys(suite.prf, master, client.random, hello.random, suite.key_length, suite.iv_length)
+
+    {:ok, write} = Protection.new(suite.aead, keys.client_write_key, keys.client_write_iv)
+    {:ok, read} = Protection.new(suite.aead, keys.server_write_key, keys.server_write_iv)
+
+    {client, change} = change_cipher_spec(client)
+    client = %{client | epoch: 1, record_seq: 0, write: write, read: read, master_secret: master}
+
+    verify_data =
+      Keyword.get_lazy(options, :verify_data, fn ->
+        PRF.verify_data(suite.prf, master, :client, :crypto.hash(suite.prf, transcript(client)))
+      end)
+
+    {client, finished} = handshake(client, %Finished{verify_data: verify_data})
+    {client, key_exchange <> change <> finished}
+  end
+
+  @doc """
+  Sends application data, encrypted with the keys of epoch 1.
+
+  ## Examples
+
+      # Needs keys: see HeDTLS.Test.Pair.connect/2.
+      iex> is_function(&HeDTLS.Test.ScriptedClient.application_data/2)
+      true
+
+  """
+  @spec application_data(t(), binary()) :: {t(), binary()}
+  def application_data(%__MODULE__{write: %Protection{}} = client, data),
+    do: record(client, :application_data, data)
+
+  @doc """
+  The transcript so far, oldest message first: the bytes the Finished
+  messages and the extended master secret are computed over.
+
+  ## Examples
+
+      iex> {client, _} = HeDTLS.Test.ScriptedClient.client_hello(HeDTLS.Test.ScriptedClient.new())
+      iex> [<<1, _::binary>>] = HeDTLS.Test.ScriptedClient.transcript(client)
+
+  """
+  @spec transcript(t()) :: [binary()]
+  def transcript(%__MODULE__{transcript: transcript}), do: Enum.reverse(transcript)
 
   @doc """
   Sends a ChangeCipherSpec record.
@@ -201,19 +357,118 @@ defmodule HeDTLS.Test.ScriptedClient do
   end
 
   # Wraps `fragment` in the next record and moves the record counter on.
+  # From epoch 1 the record is encrypted.
   #
   #   record(%{client | record_seq: 4}, :alert, <<1, 0>>) #=> {%{client | record_seq: 5}, <<21, ...>>}
   defp record(client, type, fragment) do
-    {:ok, bytes} =
-      Record.encode(%Record{
-        type: type,
-        version: client.record_version,
-        epoch: client.epoch,
-        sequence: client.record_seq,
-        fragment: fragment
-      })
+    record = %Record{
+      type: type,
+      version: client.record_version,
+      epoch: client.epoch,
+      sequence: client.record_seq,
+      fragment: fragment
+    }
 
+    {:ok, record} =
+      if client.epoch > 0, do: Protection.seal(client.write, record), else: {:ok, record}
+
+    {:ok, bytes} = Record.encode(record)
     {%{client | record_seq: client.record_seq + 1}, bytes}
+  end
+
+  # Decrypts a record of epoch 1 or later; epoch 0 is plaintext.
+  #
+  #   unprotect(client, %Record{epoch: 0} = r) #=> {:ok, r}
+  #   unprotect(%{read: nil}, %Record{epoch: 1}) #=> {:error, :no_keys}
+  defp unprotect(_client, %Record{epoch: 0} = record), do: {:ok, record}
+  defp unprotect(%{read: nil}, _record), do: {:error, :no_keys}
+  defp unprotect(%{read: read}, record), do: Protection.open(read, record)
+
+  # Keeps one item read from the server: puts fragments together, adds new
+  # whole messages to the transcript and checks a Finished.
+  #
+  #   keep({:fragment, f}, client) #=> {[], client} until the message is whole
+  defp keep({:fragment, %Handshake{} = fragment}, client) do
+    key = fragment.message_seq
+    {type, length, parts} = Map.get(client.pieces, key, {fragment.type, fragment.length, %{}})
+    parts = Map.put(parts, fragment.fragment_offset, fragment.fragment)
+    body = join(parts, 0, [])
+
+    if byte_size(body) == length do
+      client = %{client | pieces: Map.delete(client.pieces, key)}
+
+      case Messages.decode(type, body) do
+        {:ok, message} -> keep({:handshake, key, message}, client)
+        {:error, reason} -> {[{:bad_record, reason}], client}
+      end
+    else
+      {[], %{client | pieces: Map.put(client.pieces, key, {type, length, parts})}}
+    end
+  end
+
+  defp keep({:handshake, seq, message} = item, client) do
+    cond do
+      MapSet.member?(client.seen, seq) ->
+        {[item], client}
+
+      match?(%HeDTLS.Handshake.HelloVerifyRequest{}, message) ->
+        {[item], client}
+
+      true ->
+        client = check_finished(client, message)
+        {:ok, body} = Messages.encode(message)
+        whole = whole_message(Messages.type(message), seq, body)
+
+        {[item],
+         %{
+           client
+           | transcript: [whole | client.transcript],
+             seen: MapSet.put(client.seen, seq),
+             server: Map.put(client.server, Messages.type(message), message)
+         }}
+    end
+  end
+
+  defp keep(item, client), do: {[item], client}
+
+  # Puts the parts of a message together, from `offset` for as long as they
+  # follow on from each other.
+  #
+  #   join(%{0 => <<1>>, 1 => <<2>>}, 0, []) #=> <<1, 2>>
+  #   join(%{0 => <<1>>, 5 => <<2>>}, 0, []) #=> <<1>>
+  defp join(parts, offset, acc) do
+    case Map.fetch(parts, offset) do
+      {:ok, part} when part != "" -> join(parts, offset + byte_size(part), [acc, part])
+      _ -> IO.iodata_to_binary(acc)
+    end
+  end
+
+  # Checks the server's Finished against the transcript before it.
+  #
+  #   check_finished(client, %Finished{verify_data: good}) #=> %{client | server_finished: :ok}
+  defp check_finished(%{master_secret: master} = client, %Finished{verify_data: verify_data})
+       when is_binary(master) do
+    {:ok, suite} = CipherSuites.fetch(client.server.server_hello.cipher_suite)
+
+    expected =
+      PRF.verify_data(suite.prf, master, :server, :crypto.hash(suite.prf, transcript(client)))
+
+    %{client | server_finished: if(expected == verify_data, do: :ok, else: :bad)}
+  end
+
+  defp check_finished(client, _message), do: client
+
+  # A message as the transcript keeps it: one fragment holding all of it.
+  #
+  #   whole_message(:server_hello_done, 2, "") #=> <<14, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0>>
+  defp whole_message(type, seq, body) do
+    Handshake.encode_fragment(%Handshake{
+      type: type,
+      length: byte_size(body),
+      message_seq: seq,
+      fragment_offset: 0,
+      fragment: body
+    })
   end
 
   # Turns `{client, bytes}` into `{bytes, client}` for Enum.map_reduce/3.
