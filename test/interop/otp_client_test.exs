@@ -116,6 +116,94 @@ defmodule HeDTLS.Interop.OtpClientTest do
     end
   end
 
+  # OT-04: client certificates with OTP's client: none, a valid one, and
+  # one from a CA the server doesn't trust, with :optional and :required
+  for verify <- [:optional, :required], client <- [:none, :valid, :stranger] do
+    test "client certificate #{client}, #{verify}" do
+      trusted = Certs.client_chain()
+      stranger = Certs.client_chain()
+      config = Pair.config(verify: unquote(verify), cacerts: trusted.cacerts)
+      {:ok, server, port} = OtpClient.start_server(config)
+
+      certificate =
+        case unquote(client) do
+          :none ->
+            []
+
+          :valid ->
+            [
+              cert: hd(trusted.chain),
+              key: {:ECPrivateKey, :public_key.der_encode(:ECPrivateKey, trusted.key)}
+            ]
+
+          :stranger ->
+            [
+              cert: hd(stranger.chain),
+              key: {:ECPrivateKey, :public_key.der_encode(:ECPrivateKey, stranger.key)}
+            ]
+        end
+
+      result = OtpClient.connect(port, [cacerts: Certs.get(:ecdsa).client.cacerts] ++ certificate)
+
+      case {unquote(client), unquote(verify)} do
+        {:none, :optional} ->
+          assert {:ok, _socket} = result
+
+          assert [nil] =
+                   for(
+                     {_peer, conn} <- OtpClient.conns(server),
+                     do: HeDTLS.info(conn).client_certificate
+                   )
+
+        {:none, :required} ->
+          assert {:error, {:tls_alert, {:handshake_failure, _}}} = result
+
+        {:valid, _} ->
+          assert {:ok, _socket} = result
+          leaf = hd(trusted.chain)
+
+          assert [^leaf] =
+                   for(
+                     {_peer, conn} <- OtpClient.conns(server),
+                     do: HeDTLS.info(conn).client_certificate
+                   )
+
+        {:stranger, _} ->
+          assert {:error, {:tls_alert, {:unknown_ca, _}}} = result
+      end
+    end
+  end
+
+  # OT-02: application data both ways, up to 2^14 bytes
+  test "application data of every size, both ways" do
+    {:ok, server, port} = OtpClient.start_server(Pair.config())
+    {:ok, socket} = OtpClient.connect(port, cacerts: Certs.get(:ecdsa).client.cacerts)
+    assert_receive {:he_dtls, :established}, 2_000
+
+    for size <- [1, 100, 1_000, 8_000, 16_384] do
+      bytes = :crypto.strong_rand_bytes(size)
+      :ok = :ssl.send(socket, bytes)
+      assert_receive {:he_dtls, {:data, ^bytes}}, 2_000
+
+      :ok = OtpClient.send_data(server, bytes)
+      assert {:ok, ^bytes} = :ssl.recv(socket, 0, 2_000)
+    end
+
+    :ssl.close(socket)
+  end
+
+  # OT-03: close_notify from our side: OTP's client sees the connection end
+  test "the server closing" do
+    {:ok, server, port} = OtpClient.start_server(Pair.config())
+    {:ok, socket} = OtpClient.connect(port, cacerts: Certs.get(:ecdsa).client.cacerts)
+    assert_receive {:he_dtls, :established}, 2_000
+
+    :ok = OtpClient.close(server)
+    assert_receive {:he_dtls, {:closed, :normal}}, 2_000
+    assert {:error, :closed} = :ssl.recv(socket, 0, 2_000)
+  end
+
+  # OT-03: close_notify from the client
   test "the client closing" do
     {:ok, _server, port} = OtpClient.start_server(Pair.config())
     {:ok, socket} = OtpClient.connect(port, cacerts: Certs.get(:ecdsa).client.cacerts)

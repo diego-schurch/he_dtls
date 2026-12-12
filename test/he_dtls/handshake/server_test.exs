@@ -513,6 +513,25 @@ defmodule HeDTLS.Handshake.ServerTest do
     end
   end
 
+  # BG-17: boringssl ssl/test/runner/change_cipher_spec_tests.go
+  # @ 8519ca6, StrayChangeCipherSpec: a ChangeCipherSpec before each of the
+  # client's flights changes nothing
+  test "a stray ChangeCipherSpec before each client flight" do
+    config = Pair.config()
+    stray = <<20, 0xFE, 0xFD, 0::16, 999::48, 1::16, 1>>
+    assert HeDTLS.check_hello(stray, Pair.peer(), config) == :not_hello
+
+    pair = Pair.hello(config)
+    {client, flight} = ScriptedClient.client_flight(pair.client)
+    {_client, change} = ScriptedClient.change_cipher_spec(%{pair.client | record_seq: 50})
+
+    pair = Pair.step(pair, change)
+    assert pair.actions == []
+    pair = Pair.step(%{pair | client: client}, flight)
+    assert :established in pair.actions
+    assert pair.client.server_finished == :ok
+  end
+
   describe "after the handshake" do
     # MB-10: mbed TLS tests/ssl-opt.sh @ ae4c2b2532fe, "DTLS client reconnect
     # from same port: attacker-injected": a ClientHello injected from the
@@ -528,6 +547,11 @@ defmodule HeDTLS.Handshake.ServerTest do
     end
 
     # HE-10: renegotiation is refused with a no_renegotiation warning
+    # BG-24: boringssl ssl/test/runner/renegotiation_tests.go @ 8519ca6,
+    # Renegotiate-DTLS-Server-Forbidden. BoringSSL's DTLS server fails the
+    # connection with unexpected_message; we refuse with the warning RFC 5746
+    # allows and keep the connection, as BoringSSL's TLS server does
+    # (Renegotiate-Server-Forbidden).
     test "an encrypted ClientHello gets a no_renegotiation warning" do
       pair = Pair.connect(Pair.config())
       {client, renegotiate} = ScriptedClient.client_hello(pair.client)

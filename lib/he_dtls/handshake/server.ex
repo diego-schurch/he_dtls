@@ -1,15 +1,20 @@
 defmodule HeDTLS.Handshake.Server do
   @moduledoc """
-  The server side of a DTLS 1.2 handshake, as three pure steps. Each takes
-  the body of one client message and returns what to send, or the alert to
+  The server side of a DTLS 1.2 handshake, as pure steps. Each takes the
+  body of one client message and returns what to send, or the alert to
   fail with:
 
     1. `client_hello/3`: checks the ClientHello, picks the version, cipher
        suite, curve and signature scheme, and builds the server's flight
-       (ServerHello, Certificate, ServerKeyExchange, ServerHelloDone).
-    2. `client_key_exchange/2`: finishes ECDHE and makes the master secret
+       (ServerHello, Certificate, ServerKeyExchange, CertificateRequest when
+       the config asks for client certificates, ServerHelloDone).
+    2. `client_certificate/2`, when a certificate was asked for: checks the
+       client's chain.
+    3. `client_key_exchange/2`: finishes ECDHE and makes the master secret
        and the keys of epoch 1.
-    3. `client_finished/2`: checks the client's Finished and builds the
+    4. `certificate_verify/2`, after a non-empty client Certificate: checks
+       that the client holds the certificate's key.
+    5. `client_finished/2`: checks the client's Finished and builds the
        server's.
 
   It also keeps the transcript: every handshake message from the ClientHello
@@ -21,11 +26,12 @@ defmodule HeDTLS.Handshake.Server do
   """
 
   alias HeDTLS.CipherSuites
-  alias HeDTLS.Crypto.{KeyExchange, PRF, Signature}
+  alias HeDTLS.Crypto.{Chain, KeyExchange, PRF, Signature}
   alias HeDTLS.Handshake
 
   alias HeDTLS.Handshake.{
     Certificate,
+    CertificateRequest,
     Extensions,
     Messages,
     ServerHello,
@@ -41,7 +47,16 @@ defmodule HeDTLS.Handshake.Server do
   @renegotiation_scsv 0x00FF
 
   @enforce_keys [:client_random, :server_random, :suite, :group, :private_key, :ems?]
-  defstruct @enforce_keys ++ [transcript: [], master_secret: nil, receive_seq: 0, send_seq: 0]
+  defstruct @enforce_keys ++
+              [
+                transcript: [],
+                master_secret: nil,
+                receive_seq: 0,
+                send_seq: 0,
+                client_auth: nil,
+                client_certificate: nil,
+                client_key: nil
+              ]
 
   @type t() :: %__MODULE__{
           client_random: <<_::256>>,
@@ -53,7 +68,11 @@ defmodule HeDTLS.Handshake.Server do
           transcript: [binary()],
           master_secret: binary() | nil,
           receive_seq: non_neg_integer(),
-          send_seq: non_neg_integer()
+          send_seq: non_neg_integer(),
+          client_auth:
+            nil | %{verify: :optional | :required, cacerts: [binary()], depth: non_neg_integer()},
+          client_certificate: binary() | nil,
+          client_key: term()
         }
 
   @doc """
@@ -108,7 +127,8 @@ defmodule HeDTLS.Handshake.Server do
         private_key: private_key,
         ems?: List.keymember?(hello.extensions, :extended_master_secret, 0),
         receive_seq: message_seq + 1,
-        send_seq: message_seq
+        send_seq: message_seq,
+        client_auth: client_auth(config)
       }
 
       params =
@@ -130,15 +150,85 @@ defmodule HeDTLS.Handshake.Server do
           public_key: public_key,
           scheme: scheme,
           signature: signature
-        },
-        %ServerHelloDone{}
+        }
       ]
+
+      messages = messages ++ certificate_request(server.client_auth) ++ [%ServerHelloDone{}]
 
       server = add(server, whole(:client_hello, message_seq, body))
       {flight, server} = Enum.map_reduce(messages, server, &swap(outgoing(&2, &1)))
       {:ok, server, flight}
     end
   end
+
+  @doc """
+  Handles the client's Certificate, after a CertificateRequest. An empty
+  one is fine when client certificates are `:optional` and a
+  `:handshake_failure` when they are `:required`. A chain is checked
+  against the configured CA certificates (see `HeDTLS.Crypto.Chain` for
+  the alerts); an invalid chain fails either way.
+
+  ## Examples
+
+      iex> server = %HeDTLS.Handshake.Server{client_random: <<1::256>>, server_random: <<2::256>>, suite: nil, group: :x25519, private_key: <<3::256>>, ems?: true, client_auth: %{verify: :required, cacerts: [], depth: 4}}
+      iex> HeDTLS.Handshake.Server.client_certificate(server, <<0, 0, 0>>)
+      {:error, :handshake_failure}
+      iex> {:ok, server} = HeDTLS.Handshake.Server.client_certificate(%{server | client_auth: %{verify: :optional, cacerts: [], depth: 4}}, <<0, 0, 0>>)
+      iex> {server.client_certificate, server.receive_seq}
+      {nil, 1}
+
+  """
+  @spec client_certificate(t(), binary()) :: {:ok, t()} | {:error, atom()}
+  def client_certificate(%__MODULE__{client_auth: %{} = auth} = server, body) do
+    with {:ok, %Certificate{certificates: chain}} <- Messages.decode(:certificate, body),
+         {:ok, certificate, key} <- check_chain(chain, auth) do
+      server = add(server, whole(:certificate, server.receive_seq, body))
+
+      {:ok,
+       %{
+         server
+         | client_certificate: certificate,
+           client_key: key,
+           receive_seq: server.receive_seq + 1
+       }}
+    end
+  end
+
+  def client_certificate(%__MODULE__{}, _body), do: {:error, :unexpected_message}
+
+  @doc """
+  Handles CertificateVerify: the client's signature over the transcript
+  so far, with the key of the certificate it sent. The scheme must be one
+  we offered; a wrong signature is a `:decrypt_error`.
+
+  ## Examples
+
+      iex> key = :public_key.generate_key({:namedCurve, :secp256r1})
+      iex> server = %HeDTLS.Handshake.Server{client_random: <<1::256>>, server_random: <<2::256>>, suite: nil, group: :x25519, private_key: nil, ems?: true, transcript: [<<"earlier messages">>], client_key: HeDTLS.Crypto.Signature.public_key(key)}
+      iex> {:ok, signature} = HeDTLS.Crypto.Signature.sign(:ecdsa_secp256r1_sha256, key, "earlier messages")
+      iex> body = <<4, 3, byte_size(signature)::16, signature::binary>>
+      iex> {:ok, _server} = HeDTLS.Handshake.Server.certificate_verify(server, body)
+      iex> HeDTLS.Handshake.Server.certificate_verify(server, <<4, 3, 0, 1, 0>>)
+      {:error, :decrypt_error}
+
+  """
+  @spec certificate_verify(t(), binary()) :: {:ok, t()} | {:error, atom()}
+  def certificate_verify(%__MODULE__{client_key: key} = server, body) when key != nil do
+    with {:ok, verify} <- Messages.decode(:certificate_verify, body),
+         :ok <- check(verify.scheme in Signature.schemes(), :illegal_parameter),
+         :ok <-
+           Signature.verify(
+             verify.scheme,
+             key,
+             IO.iodata_to_binary(transcript(server)),
+             verify.signature
+           ) do
+      server = add(server, whole(:certificate_verify, server.receive_seq, body))
+      {:ok, %{server | receive_seq: server.receive_seq + 1}}
+    end
+  end
+
+  def certificate_verify(%__MODULE__{}, _body), do: {:error, :unexpected_message}
 
   @doc """
   Handles ClientKeyExchange: computes the ECDHE secret and the master
@@ -268,6 +358,54 @@ defmodule HeDTLS.Handshake.Server do
   """
   @spec transcript(t()) :: [binary()]
   def transcript(%__MODULE__{transcript: transcript}), do: Enum.reverse(transcript)
+
+  # What the config says about client certificates: nil when none are
+  # asked for.
+  #
+  #   client_auth(%Config{verify: :none}) #=> nil
+  #   client_auth(%Config{verify: :required, cacerts: [root]}) #=> %{verify: :required, cacerts: [root], depth: 4}
+  defp client_auth(%{verify: :none}), do: nil
+
+  defp client_auth(config),
+    do: %{verify: config.verify, cacerts: config.cacerts, depth: config.verify_depth}
+
+  # The CertificateRequest, when client certificates are asked for: RSA and
+  # ECDSA certificates, the schemes we verify, and the names of the CAs we
+  # trust.
+  #
+  #   certificate_request(nil) #=> []
+  #   certificate_request(%{cacerts: [root]}) #=> [%CertificateRequest{...}]
+  defp certificate_request(nil), do: []
+
+  defp certificate_request(%{cacerts: cacerts}) do
+    authorities =
+      for der <- cacerts do
+        {:Certificate, tbs, _algorithm, _signature} = :public_key.pkix_decode_cert(der, :plain)
+        :public_key.der_encode(:Name, elem(tbs, 6))
+      end
+
+    [
+      %CertificateRequest{
+        certificate_types: [:rsa_sign, :ecdsa_sign],
+        schemes: Signature.schemes(),
+        authorities: authorities
+      }
+    ]
+  end
+
+  # Checks a client chain: none at all, or a valid one with its leaf and
+  # public key.
+  #
+  #   check_chain([], %{verify: :optional}) #=> {:ok, nil, nil}
+  #   check_chain([leaf], auth)             #=> {:ok, leaf, public_key}
+  defp check_chain([], %{verify: :optional}), do: {:ok, nil, nil}
+  defp check_chain([], %{verify: :required}), do: {:error, :handshake_failure}
+
+  defp check_chain([leaf | _] = chain, auth) do
+    with :ok <- Chain.validate(chain, auth.cacerts, auth.depth) do
+      {:ok, leaf, Signature.certificate_public_key(leaf)}
+    end
+  end
 
   # Refuses clients that can't do DTLS 1.2. In DTLS, a numerically lower
   # version is newer, so any client_version up to 0xFEFD allows DTLS 1.2

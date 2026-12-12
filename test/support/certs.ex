@@ -37,6 +37,46 @@ defmodule HeDTLS.Test.Certs do
   end
 
   @doc """
+  A client chain made to order, with a root of its own that nothing else
+  trusts. Options:
+
+    * `:key_type` - `:ecdsa` (default) or `:rsa`
+    * `:intermediates` - how many intermediate CAs between root and leaf
+      (default 0)
+    * `:validity` - the leaf's `{from, to}` dates
+    * `:extensions` - the leaf's extensions (`{:Extension, oid, critical, value}`)
+
+  Returns `%{chain: [leaf | intermediates], key: key, cacerts: [root]}`:
+  the client sends `chain` and signs with `key`; a server trusts `cacerts`.
+
+  ## Examples
+
+      iex> %{chain: chain, cacerts: [_root]} = HeDTLS.Test.Certs.client_chain(intermediates: 2)
+      iex> length(chain)
+      3
+
+  """
+  @spec client_chain(keyword()) :: %{chain: [binary()], key: tuple(), cacerts: [binary()]}
+  def client_chain(options \\ []) do
+    # Each CA gets a new P-256 key, so chains made separately never trust
+    # each other; the leaf reuses the cached key of its type (RSA keys are
+    # slow to make)
+    key = get(Keyword.get(options, :key_type, :ecdsa)).client.key
+    ca = fn -> [key: {:namedCurve, :secp256r1}, digest: :sha256] end
+    peer = [key: key, digest: :sha256] ++ Keyword.take(options, [:validity, :extensions])
+
+    chain =
+      case Keyword.get(options, :intermediates, 0) do
+        0 -> %{root: ca.(), peer: peer}
+        n -> %{root: ca.(), intermediates: Enum.map(1..n, fn _ -> ca.() end), peer: peer}
+      end
+
+    data = :public_key.pkix_test_data(chain)
+    {roots, middle} = data[:cacerts] |> Enum.uniq() |> Enum.split_with(&self_signed?/1)
+    %{chain: [data[:cert] | issuers(data[:cert], middle)], key: key, cacerts: roots}
+  end
+
+  @doc """
   Writes one side's certificate and key to PEM files in `dir`. Returns
   `{certfile, keyfile}`.
 
@@ -61,6 +101,21 @@ defmodule HeDTLS.Test.Certs do
     )
 
     {certfile, keyfile}
+  end
+
+  # Whether a certificate signed itself.
+  #
+  #   self_signed?(root) #=> true
+  defp self_signed?(der), do: :public_key.pkix_is_self_signed(der)
+
+  # Orders intermediates from the one that issued `cert` up to the root.
+  #
+  #   issuers(leaf, [top, bottom]) #=> [bottom, top]
+  defp issuers(cert, pool) do
+    case Enum.find(pool, &:public_key.pkix_is_issuer(cert, &1)) do
+      nil -> []
+      issuer -> [issuer | issuers(issuer, List.delete(pool, issuer))]
+    end
   end
 
   # Makes both chains for one key type and decodes the keys.
