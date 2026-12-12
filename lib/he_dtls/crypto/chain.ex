@@ -31,7 +31,8 @@ defmodule HeDTLS.Crypto.Chain do
     * `:bad_certificate` - a certificate doesn't decode, a signature is
       wrong, or the chain is broken
     * `:unknown_ca` - no configured CA certificate issued the chain, or it
-      is longer than `depth`
+      is longer than `depth` (a chain of more than `depth + 2` certificates
+      is refused before any signature is checked)
     * `:certificate_expired` - outside its validity dates
     * `:unsupported_certificate` - the leaf may not be used for client
       authentication
@@ -43,12 +44,23 @@ defmodule HeDTLS.Crypto.Chain do
 
   """
   @spec validate([binary()], [binary()], non_neg_integer()) :: :ok | {:error, atom()}
+  # More certificates than any allowed path needs (the leaf, `depth`
+  # intermediates, and perhaps the root): refused before any signature is
+  # checked, so a long chain can't make us do much work
+  def validate([_leaf | rest], _cacerts, depth) when length(rest) > depth + 1,
+    do: {:error, :unknown_ca}
+
   def validate([leaf | rest], cacerts, depth) do
     with :ok <- decodes([leaf | rest]),
          {:ok, anchor, path} <- build(leaf, rest, cacerts, depth + 1, []),
          :ok <- check_path(anchor, path, depth) do
       check_usage(leaf)
     end
+  catch
+    # A certificate can decode and still make :public_key raise (an unknown
+    # signature algorithm, an odd key): it is a bad certificate, and must
+    # never crash the conn
+    _kind, _reason -> {:error, :bad_certificate}
   end
 
   def validate([], _cacerts, _depth), do: {:error, :bad_certificate}

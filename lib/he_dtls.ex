@@ -40,8 +40,9 @@ defmodule HeDTLS do
       for `peer`, starting one if there is none
     * `{:reply, datagram}` - a ClientHello without a valid cookie: send this
       HelloVerifyRequest back and keep nothing
-    * `:not_hello` - any other packet: give it to the existing connection for
-      `peer`, or drop it if there is none
+    * `:not_hello` - any other packet, a later piece of a fragmented
+      ClientHello included: give it to the existing connection for `peer`,
+      or drop it if there is none
     * `:drop` - broken, truncated, or not DTLS 1.2
 
   `now` is the time in seconds, for the cookie's 60-second windows.

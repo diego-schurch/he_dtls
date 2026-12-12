@@ -85,7 +85,8 @@ defmodule HeDTLS.Handshake.Server do
     * `:decode_error` - the ClientHello or one of its extensions is malformed
     * `:protocol_version` - the client can't do DTLS 1.2
     * `:handshake_failure` - no shared cipher suite, curve or signature
-      scheme, no signature_algorithms, or renegotiation_info that isn't empty
+      scheme, no signature_algorithms, renegotiation_info that isn't empty,
+      or an ECDSA certificate on a curve the client didn't list
     * `:illegal_parameter` - no null compression, no uncompressed points, or
       an extension sent twice
 
@@ -117,6 +118,7 @@ defmodule HeDTLS.Handshake.Server do
          {:ok, suite} <-
            CipherSuites.choose(hello.cipher_suites, config.cipher_suites, config.key_type),
          {:ok, group} <- choose_group(hello.extensions, config.groups),
+         :ok <- check_certificate_curve(hello.extensions, config.key),
          {:ok, scheme} <- Signature.choose(schemes, config.key),
          {:ok, {public_key, private_key}} <- KeyExchange.generate(group) do
       server = %__MODULE__{
@@ -402,9 +404,20 @@ defmodule HeDTLS.Handshake.Server do
   defp check_chain([], %{verify: :required}), do: {:error, :handshake_failure}
 
   defp check_chain([leaf | _] = chain, auth) do
-    with :ok <- Chain.validate(chain, auth.cacerts, auth.depth) do
-      {:ok, leaf, Signature.certificate_public_key(leaf)}
+    with :ok <- Chain.validate(chain, auth.cacerts, auth.depth),
+         {:ok, key} <- public_key(leaf) do
+      {:ok, leaf, key}
     end
+  end
+
+  # The public key of a checked certificate; a key :public_key can't read
+  # (or one we can't sign with) is an unsupported certificate.
+  #
+  #   public_key(leaf) #=> {:ok, key}
+  defp public_key(leaf) do
+    {:ok, Signature.certificate_public_key(leaf)}
+  rescue
+    _ -> {:error, :unsupported_certificate}
   end
 
   # Refuses clients that can't do DTLS 1.2. In DTLS, a numerically lower
@@ -504,6 +517,36 @@ defmodule HeDTLS.Handshake.Server do
         {:ok, hd(ours)}
     end
   end
+
+  # With an ECDSA certificate, the client's supported_groups (if sent)
+  # must list the certificate's curve too: in TLS 1.2 the list covers
+  # certificates as well, and RFC 8422 (5.1.1) says not to choose a suite
+  # the client can't complete. RSA certificates have no curve.
+  #
+  #   check_certificate_curve([{:supported_groups, <<0, 2, 0, 29>>}], p256_key) #=> {:error, :handshake_failure}
+  #   check_certificate_curve([], p256_key)                                     #=> :ok
+  defp check_certificate_curve(
+         extensions,
+         {:ECPrivateKey, _version, _private, {:namedCurve, oid}, _public, _attributes}
+       ) do
+    with {:ok, data} <- Extensions.find(extensions, :supported_groups),
+         {:ok, theirs} <- decode(:supported_groups, data) do
+      check(curve(oid) in theirs, :handshake_failure)
+    else
+      :error -> :ok
+      {:error, alert} -> {:error, alert}
+    end
+  end
+
+  defp check_certificate_curve(_extensions, _rsa_key), do: :ok
+
+  # The group name of an EC certificate curve.
+  #
+  #   curve({1, 2, 840, 10045, 3, 1, 7}) #=> :secp256r1
+  defp curve({1, 2, 840, 10045, 3, 1, 7}), do: :secp256r1
+  defp curve({1, 3, 132, 0, 34}), do: :secp384r1
+  defp curve({1, 3, 132, 0, 35}), do: :secp521r1
+  defp curve(oid), do: oid
 
   # Decodes extension data; malformed data is a decode_error.
   #

@@ -87,7 +87,8 @@ defmodule HeDTLS.Crypto.KeyExchange do
   # that changes.
   def shared_secret(:x25519, private, <<peer::binary-size(32)>>) do
     with {:ok, secret} <- compute(:x25519, private, peer),
-         false <- secret == <<0::256>> do
+         # Constant time: the secret mustn't decide how long this takes
+         false <- :crypto.hash_equals(secret, <<0::256>>) do
       {:ok, secret}
     else
       _ -> {:error, :illegal_parameter}

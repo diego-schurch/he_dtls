@@ -251,6 +251,53 @@ defmodule HeDTLS.ClientAuthTest do
                {:alert, :bad_certificate}
     end
 
+    # Found by test/he_dtls/fuzz_test.exs: a certificate that decodes but
+    # names a signature algorithm :public_key doesn't know made
+    # pkix_verify raise
+    test "a certificate signed with an algorithm nobody knows" do
+      certificate = chain()
+
+      {:Certificate, tbs, _algorithm, signature} =
+        :public_key.pkix_decode_cert(hd(certificate.chain), :plain)
+
+      unknown = {:AlgorithmIdentifier, {1, 2, 3, 4, 5}, :asn1_NOVALUE}
+      tbs = put_elem(tbs, 3, unknown)
+      odd = :public_key.der_encode(:Certificate, {:Certificate, tbs, unknown, signature})
+
+      assert outcome(
+               connect(config(:required, certificate.cacerts), %{certificate | chain: [odd]})
+             ) ==
+               {:alert, :bad_certificate}
+    end
+
+    # Security review: a long chain is refused before any signature check,
+    # so it can't make the server do much work
+    test "a chain far longer than :verify_depth is refused at once" do
+      certificate = chain()
+      long = List.duplicate(hd(certificate.chain), 200)
+
+      {time, result} =
+        :timer.tc(fn -> HeDTLS.Crypto.Chain.validate(long, certificate.cacerts, 4) end)
+
+      assert result == {:error, :unknown_ca}
+      assert time < 5_000
+
+      # The longest chain allowed: leaf, 4 intermediates, and the root; one
+      # more is refused
+      assert HeDTLS.Crypto.Chain.validate(
+               List.duplicate(hd(certificate.chain), 6),
+               certificate.cacerts,
+               4
+             ) == :ok
+
+      assert HeDTLS.Crypto.Chain.validate(
+               List.duplicate(hd(certificate.chain), 7),
+               certificate.cacerts,
+               4
+             ) ==
+               {:error, :unknown_ca}
+    end
+
     test "a chain whose leaf isn't first" do
       certificate = chain(intermediates: 1)
       [leaf, intermediate] = certificate.chain

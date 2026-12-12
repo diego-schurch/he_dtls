@@ -39,10 +39,19 @@ defmodule HeDTLS.CookieTest do
       test name do
         result = openssl_check(hex!(unquote(packet)))
 
-        case unquote(expected) do
+        # OpenSSL drops clienthello_2ndfrag (a later piece of a ClientHello).
+        # We say :not_hello instead: with no connection it is dropped all
+        # the same, and an existing connection (made from the first piece)
+        # needs it to put the ClientHello together. OpenSSL's own client
+        # cuts its ClientHello this way at small datagram sizes.
+        expected =
+          if unquote(name) == "clienthello_2ndfrag", do: "not_hello", else: unquote(expected)
+
+        case expected do
           "verify" -> assert {:reply, _hello_verify_request} = result
           "good" -> assert :new = result
           "drop" -> assert :drop = result
+          "not_hello" -> assert :not_hello = result
         end
       end
     end

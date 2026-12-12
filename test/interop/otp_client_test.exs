@@ -61,6 +61,10 @@ defmodule HeDTLS.Interop.OtpClientTest do
         {:rsa, "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"}
       ],
       group <- [:x25519, :secp256r1] do
+    # With an ECDSA certificate the client must also list its curve,
+    # P-256 (RFC 8422): it goes second, so the ECDHE group is still the one
+    # under test
+    @curves if(type == :ecdsa and group == :x25519, do: [:x25519, :secp256r1], else: [group])
     test "#{suite} with #{group}" do
       roots = Certs.get(unquote(type)).client.cacerts
       cipher = :ssl.str_to_suite(~c"#{unquote(suite)}")
@@ -69,7 +73,7 @@ defmodule HeDTLS.Interop.OtpClientTest do
         round_trip(Pair.config(key_type: unquote(type)),
           cacerts: roots,
           ciphers: [cipher],
-          eccs: [unquote(group)]
+          eccs: @curves
         )
 
       assert info[:selected_cipher_suite] == cipher
