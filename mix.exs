@@ -13,9 +13,22 @@ defmodule HeDTLS.MixProject do
       # Scripts for external tools (DTLS-Fuzzer, BoGo), run by hand
       test_ignore_filters: [&String.starts_with?(&1, "test/external/")],
       deps: deps(),
-      description: "DTLS in pure Elixir, with no sockets of its own. Made for Heliostat.",
+      description:
+        "DTLS 1.2 servers in pure Elixir, with no sockets of its own. Made for Heliostat.",
       package: package(),
-      source_url: @source_url
+      source_url: @source_url,
+      docs: docs()
+    ]
+  end
+
+  # For ex_doc, which comes with publishing: the README first, then the API
+  # (HeDTLS and its config), then every other module under Internals
+  defp docs do
+    [
+      main: "readme",
+      extras: ["README.md", "CHANGELOG.md"],
+      source_url: @source_url,
+      groups_for_modules: [API: [HeDTLS, HeDTLS.Config], Internals: [~r/.*/]]
     ]
   end
 
@@ -23,7 +36,7 @@ defmodule HeDTLS.MixProject do
     [
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
-      files: ~w(lib mix.exs README.md LICENSE)
+      files: ~w(lib mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
 
@@ -46,7 +59,7 @@ defmodule HeDTLS.MixProject do
   # Runtime: none. Test only: StreamData for property tests.
   defp deps do
     [
-      {:stream_data, "~> 1.3", only: [:dev, :test]}
+      {:stream_data, path: "/home/claude/vendor/stream_data", only: [:dev, :test]}
     ]
   end
 end

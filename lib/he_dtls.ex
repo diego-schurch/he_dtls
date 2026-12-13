@@ -1,11 +1,49 @@
 defmodule HeDTLS do
   @moduledoc """
-  DTLS in pure Elixir, with no sockets of its own: you pass it the datagrams a
-  client sends, and it returns the datagrams to send back, the decrypted data
-  and the timers to set.
+  DTLS 1.2 servers in pure Elixir, with no sockets of its own: you pass it
+  the datagrams a client sends, and it returns the datagrams to send back,
+  the decrypted data and the timers to set. The code that owns the socket
+  (Heliostat, or your own) decides where each datagram goes and keeps one
+  connection per client.
 
-  Work in progress: the handshake works over a lossy network; client
-  certificates are still to come.
+  ## Using it
+
+  Make a config once (see `HeDTLS.Config` for every option):
+
+      config = HeDTLS.Config.new!(certfile: "cert.pem", keyfile: "key.pem")
+
+  Then, for each datagram from a client at `peer`:
+
+    1. `check_hello/3` first, without any state. A new client gets
+       `{:reply, hello_verify_request}`: send it back and keep nothing.
+       Only a ClientHello that returns the cookie gets `:new`, so a spoofed
+       address never gets a connection.
+    2. On `:new`, start a connection with `new_server/2` (unless the client
+       has one already). On `:not_hello`, use the client's connection, or
+       drop the datagram if it has none.
+    3. `handle_datagram/2` returns the new connection and its actions.
+
+  A whole server on `:gen_udp` takes about 150 lines: see
+  `examples/echo_server.exs`.
+
+      case HeDTLS.check_hello(datagram, peer, config) do
+        {:reply, hello_verify_request} -> :gen_udp.send(socket, ip, port, hello_verify_request)
+        :new -> HeDTLS.handle_datagram(conns[peer] || HeDTLS.new_server(config, peer), datagram)
+        :not_hello -> if conn = conns[peer], do: HeDTLS.handle_datagram(conn, datagram)
+        :drop -> :ok
+      end
+
+  After the handshake, `send/2` encrypts data for the client, `close/1`
+  ends the connection with a close_notify, and `info/1` says what was
+  negotiated.
+
+  ## Scope
+
+  DTLS 1.2 (RFC 6347), server role. ECDHE key exchange on x25519 or P-256;
+  ECDSA (P-256) or RSA certificates; AES-128-GCM, AES-256-GCM and
+  ChaCha20-Poly1305; extended master secret (RFC 7627); optional client
+  certificates, checked against your CAs with `:public_key`. Only OTP's
+  `:crypto` and `:public_key` are used: no native code.
 
   ## Actions
 
