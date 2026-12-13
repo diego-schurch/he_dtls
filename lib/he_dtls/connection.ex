@@ -38,7 +38,11 @@ defmodule HeDTLS.Connection do
   change, and a ChangeCipherSpec that comes before the ClientKeyExchange
   takes effect right after it.
 
-  Not here yet: client certificates (phase 7).
+  With `verify: :optional` or `:required`, our first flight asks for a
+  client certificate. The client's chain is checked by
+  `HeDTLS.Crypto.Chain` when its Certificate comes, and its
+  CertificateVerify against the handshake so far; either failing ends the
+  handshake with an alert.
   """
 
   alias HeDTLS.{Alert, ChangeCipherSpec, Cookie, Handshake, Record, ReplayWindow}
