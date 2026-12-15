@@ -59,7 +59,7 @@ defmodule HeDTLS.MixProject do
   # Runtime: none. Test only: StreamData for property tests.
   defp deps do
     [
-      {:stream_data, path: "/home/claude/vendor/stream_data", only: [:dev, :test]}
+      {:stream_data, "~> 1.3", only: [:dev, :test]}
     ]
   end
 end

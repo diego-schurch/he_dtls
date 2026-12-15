@@ -32,6 +32,12 @@ The first release: a DTLS 1.2 server, sans-IO.
   messages split to fit `:max_datagram_size`, and records accepted in any
   order, fragmented, duplicated or several per datagram
 - A replay window per epoch; close_notify both ways
+- A client that starts over from the same address and port (RFC 6347
+  section 4.2.8) gets a new connection once its new ClientHello returns a
+  valid cookie: the old one ends with `{:closed, :peer_restarted}`
+- The cookie check reads a ClientHello cut into pieces, as long as the
+  pieces up to the cookie arrive in one datagram, and ignores ClientHellos
+  with message_seq above 2, as OpenSSL does
 
 ### Not included
 

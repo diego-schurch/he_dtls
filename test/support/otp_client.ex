@@ -19,6 +19,13 @@ defmodule HeDTLS.Test.OtpClient do
   the events. Returns its pid and UDP port. It listens on 127.0.0.1, on a
   free port unless `options` has `port:` (DTLS-Fuzzer needs a fixed one).
 
+  With `idle: ms`, a datagram from a client whose conn has heard nothing
+  for longer than that goes to the server as if there were no conn: the
+  old conn is forgotten first, and the owner gets
+  `{:he_dtls, {:forgotten, peer}}`. DTLS-Fuzzer runs thousands of tests,
+  and the OS hands the same client ports out again; without this, a new
+  test can reach a conn left over from an old one. Off by default.
+
   ## Examples
 
       iex> {:ok, server, port} = HeDTLS.Test.OtpClient.start_server(HeDTLS.Test.Pair.config())
@@ -29,7 +36,7 @@ defmodule HeDTLS.Test.OtpClient do
   @spec start_server(HeDTLS.Config.t(), keyword()) :: {:ok, pid(), :inet.port_number()}
   def start_server(config, options \\ []) do
     owner = self()
-    server = spawn_link(fn -> init(config, owner, Keyword.get(options, :port, 0)) end)
+    server = spawn_link(fn -> init(config, owner, options) end)
 
     receive do
       {:port, ^server, port} -> {:ok, server, port}
@@ -212,10 +219,10 @@ defmodule HeDTLS.Test.OtpClient do
 
   # Opens the socket, tells the owner the port, and starts the loop.
   #
-  #   init(config, owner, 0) #=> loops forever
-  defp init(config, owner, port) do
+  #   init(config, owner, port: 20_000, idle: 5_000) #=> loops forever
+  defp init(config, owner, options) do
     {:ok, socket} =
-      :gen_udp.open(port, [
+      :gen_udp.open(Keyword.get(options, :port, 0), [
         :binary,
         active: true,
         ip: {127, 0, 0, 1},
@@ -225,7 +232,16 @@ defmodule HeDTLS.Test.OtpClient do
 
     {:ok, port} = :inet.port(socket)
     send(owner, {:port, self(), port})
-    loop(%{config: config, owner: owner, socket: socket, conns: %{}, timers: %{}})
+
+    loop(%{
+      config: config,
+      owner: owner,
+      socket: socket,
+      conns: %{},
+      timers: %{},
+      idle: Keyword.get(options, :idle),
+      seen: %{}
+    })
   end
 
   # Handles datagrams from clients and send requests from the test.
@@ -265,14 +281,49 @@ defmodule HeDTLS.Test.OtpClient do
   #
   #   datagram(state, {{127, 0, 0, 1}, 5000}, client_hello) #=> state with a new conn
   defp datagram(state, peer, datagram) do
+    state = state |> forget_idle(peer) |> seen(peer)
+
     case {HeDTLS.check_hello(datagram, peer, state.config), Map.fetch(state.conns, peer)} do
-      {:new, {:ok, conn}} -> handle(state, peer, conn, datagram)
+      {:new, {:ok, conn}} -> handle(state, peer, current(conn, state.config, peer), datagram)
       {:new, :error} -> handle(state, peer, HeDTLS.new_server(state.config, peer), datagram)
       {:not_hello, {:ok, conn}} -> handle(state, peer, conn, datagram)
       {{:reply, reply}, _conn} -> reply(state, peer, reply)
       _drop -> state
     end
   end
+
+  # Forgets the client's conn if it heard nothing for longer than the idle
+  # time (see start_server/2), and tells the owner. Its timer is dropped
+  # with it, so a late timeout finds nothing.
+  #
+  #   forget_idle(%{idle: nil} = state, peer)  #=> state
+  #   forget_idle(state_idle_for_long, peer)  #=> state without peer's conn
+  defp forget_idle(%{idle: nil} = state, _peer), do: state
+
+  defp forget_idle(state, peer) do
+    with {:ok, at} <- Map.fetch(state.seen, peer),
+         true <- System.monotonic_time(:millisecond) - at > state.idle,
+         true <- Map.has_key?(state.conns, peer) do
+      send(state.owner, {:he_dtls, {:forgotten, peer}})
+
+      %{
+        state
+        | conns: Map.delete(state.conns, peer),
+          timers: Map.delete(state.timers, peer)
+      }
+    else
+      _ -> state
+    end
+  end
+
+  # Notes when the client last sent a datagram, for forget_idle/2.
+  #
+  #   seen(%{idle: nil} = state, peer) #=> state
+  #   seen(state, peer)                #=> %{state | seen: %{peer => now}}
+  defp seen(%{idle: nil} = state, _peer), do: state
+
+  defp seen(state, peer),
+    do: %{state | seen: Map.put(state.seen, peer, System.monotonic_time(:millisecond))}
 
   # Sends a HelloVerifyRequest and tells the owner.
   #
@@ -283,12 +334,28 @@ defmodule HeDTLS.Test.OtpClient do
     state
   end
 
-  # Gives a datagram to a conn and carries out its actions.
+  # The conn a new ClientHello goes to: the client's, unless that one is
+  # closed (a client reusing its address and port after a finished
+  # connection, as DTLS-Fuzzer's many test runs do).
+  #
+  #   current(closed_conn, config, peer) #=> a new conn
+  #   current(live_conn, config, peer)   #=> live_conn
+  defp current(conn, config, peer) do
+    if HeDTLS.info(conn).state == :closed, do: HeDTLS.new_server(config, peer), else: conn
+  end
+
+  # Gives a datagram to a conn and carries out its actions. When the conn
+  # says its client started over (:peer_restarted), a new conn takes the
+  # same datagram, as RFC 6347 section 4.2.8 has it.
   #
   #   handle(state, peer, conn, datagram) #=> %{state | conns: %{peer => conn}}
   defp handle(state, peer, conn, datagram) do
     {conn, actions} = HeDTLS.handle_datagram(conn, datagram)
-    carry_out(%{state | conns: Map.put(state.conns, peer, conn)}, peer, actions)
+    state = carry_out(%{state | conns: Map.put(state.conns, peer, conn)}, peer, actions)
+
+    if List.last(actions) == {:closed, :peer_restarted},
+      do: handle(state, peer, HeDTLS.new_server(state.config, peer), datagram),
+      else: state
   end
 
   # The conn's timer fired: if it is still the current one, tell the conn.

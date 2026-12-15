@@ -162,6 +162,40 @@ defmodule HeDTLS.Connection do
   def handle_datagram(%__MODULE__{state: :closed} = conn, _datagram), do: {conn, []}
 
   def handle_datagram(%__MODULE__{} = conn, datagram) when is_binary(datagram) do
+    if restarted?(conn, datagram) do
+      closed(conn, :peer_restarted)
+    else
+      handle_records(conn, datagram)
+    end
+  end
+
+  # Whether the client started over from the same address and port
+  # (RFC 6347, section 4.2.8): the datagram starts with a ClientHello whose
+  # random isn't the one this connection began with, and whose cookie is
+  # valid for this address, so the client is really there. The cookie is
+  # checked here too, since a caller's check_hello/3 may not have seen this
+  # datagram (it reads only the first record, and passes on later pieces).
+  #
+  #   restarted?(established, retransmitted_hello) #=> false
+  #   restarted?(established, new_client_hello)    #=> true
+  defp restarted?(%__MODULE__{handshake: %Server{client_random: random}} = conn, datagram) do
+    secret = conn.config.cookie_secret
+    now = System.os_time(:second)
+
+    valid? = fn new_random, cookie ->
+      new_random != random and Cookie.valid?(secret, conn.peer, new_random, cookie, now)
+    end
+
+    Cookie.check(datagram, valid?, fn _random -> "" end) == :new
+  end
+
+  defp restarted?(%__MODULE__{}, _datagram), do: false
+
+  # Splits a datagram into records and handles each one, until the
+  # connection closes.
+  #
+  #   handle_records(conn, datagram) #=> {conn, [{:send, flight}, {:timer, 1000}]}
+  defp handle_records(conn, datagram) do
     records =
       case Record.split(datagram) do
         {:ok, records} -> records

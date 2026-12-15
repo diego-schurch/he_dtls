@@ -76,10 +76,18 @@ defmodule HeDTLS.Cookie do
   A later piece of a fragmented ClientHello is `:not_hello`: it belongs to
   the connection made from the first piece, if there is one.
 
+  A ClientHello may come in pieces (fragments), each in its own record.
+  Every piece in the datagram is read, in any order, and only the start of
+  the ClientHello is put back together, up to the cookie: a first piece
+  that holds it is enough, and nothing is kept between datagrams. Pieces
+  are only joined when they belong to the same message (same message_seq
+  and length). A ClientHello with message_seq above 2 is ignored, as
+  OpenSSL's `DTLSv1_listen` does: a client's first ClientHello has 0, the
+  one with the cookie 1.
+
   `valid?` gets the ClientHello random and the cookie; `make` gets the
   random. `HeDTLS.check_hello/4` passes the HMAC versions; tests can pass
-  others. Only the start of the ClientHello is read, up to the cookie, so a
-  first fragment is enough.
+  others.
 
   ## Examples
 
@@ -93,24 +101,82 @@ defmodule HeDTLS.Cookie do
     if client_hello?(datagram), do: check_hello(datagram, valid?, make), else: :not_hello
   end
 
+  # The most of a ClientHello the cookie check reads: version (2), random
+  # (32), session ID (1 + 32), cookie (1 + 255).
+  @hello_start 323
+
   # Reads and answers what looks like a ClientHello.
   #
   #   check_hello(client_hello, valid?, make) #=> :new | {:reply, hvr} | :drop
   defp check_hello(datagram, valid?, make) do
-    with {:ok, [record | _]} <- first_record(datagram),
-         {:ok, %Record{epoch: 0, type: :handshake} = record} <- Record.decode(record),
-         {:ok, [%Handshake{type: :client_hello} = fragment | _]} <-
-           Handshake.decode_fragments(record.fragment),
-         :first <- first_piece(fragment),
-         {:ok, random, cookie} <- random_and_cookie(fragment.fragment) do
+    with {:ok, records} <- records(datagram),
+         [_ | _] = pieces <- hello_pieces(records),
+         {:ok, {record_seq, first}, start} <- hello_start(pieces),
+         {:ok, random, cookie} <- random_and_cookie(start) do
       if valid?.(random, cookie) do
         :new
       else
-        {:reply, hello_verify_request(record.sequence, fragment.message_seq, make.(random))}
+        {:reply, hello_verify_request(record_seq, first.message_seq, make.(random))}
       end
     else
       :later -> :not_hello
       _ -> :drop
+    end
+  end
+
+  # The ClientHello pieces in a datagram's records, in order, each with its
+  # record's sequence number: epoch 0 handshake records only, message_seq
+  # 0 to 2 only. Records that don't decode are skipped.
+  #
+  #   hello_pieces([record]) #=> [{0, %Handshake{type: :client_hello, ...}}]
+  #   hello_pieces([record_with_message_seq_7]) #=> []
+  defp hello_pieces(records) do
+    for record <- records,
+        {:ok, %Record{epoch: 0, type: :handshake} = record} <- [Record.decode(record)],
+        {:ok, fragments} <- [Handshake.decode_fragments(record.fragment)],
+        %Handshake{type: :client_hello, message_seq: seq} = piece when seq <= 2 <- fragments,
+        do: {record.sequence, piece}
+  end
+
+  # Puts the start of the ClientHello back together from its pieces, up to
+  # @hello_start bytes: the message of the first piece (its message_seq
+  # and length), from offset 0 for as long as the pieces join up. Returns
+  # the piece at offset 0 with its record's sequence, and the bytes, or
+  # :later when no piece starts at 0.
+  #
+  #   hello_start([{0, %Handshake{fragment_offset: 0, fragment: "ab"}},
+  #                {1, %Handshake{fragment_offset: 2, fragment: "cd"}}])
+  #   #=> {:ok, {0, %Handshake{fragment_offset: 0, ...}}, "abcd"}
+  #   hello_start([{1, %Handshake{fragment_offset: 2}}]) #=> :later
+  defp hello_start([{_seq, %Handshake{message_seq: seq, length: length}} | _] = pieces) do
+    same = for {_, %{message_seq: ^seq, length: ^length}} = piece <- pieces, do: piece
+
+    case Enum.find(same, fn {_, piece} -> piece.fragment_offset == 0 end) do
+      nil ->
+        :later
+
+      first ->
+        same
+        |> Enum.map(fn {_, piece} -> piece end)
+        |> Enum.sort_by(& &1.fragment_offset)
+        |> Enum.reduce_while("", &join/2)
+        |> then(&{:ok, first, &1})
+    end
+  end
+
+  # Adds a piece to the bytes so far if it starts within them, keeping only
+  # the new bytes; stops at a gap or at @hello_start bytes.
+  #
+  #   join(%Handshake{fragment_offset: 2, fragment: "cde"}, "abcd") #=> {:cont, "abcde"}
+  #   join(%Handshake{fragment_offset: 9, fragment: "x"}, "abcd")   #=> {:halt, "abcd"}
+  defp join(%Handshake{fragment_offset: offset, fragment: bytes}, start) do
+    have = byte_size(start)
+    skip = have - offset
+
+    cond do
+      have >= @hello_start or offset > have -> {:halt, start}
+      skip >= byte_size(bytes) -> {:cont, start}
+      true -> {:cont, start <> binary_part(bytes, skip, byte_size(bytes) - skip)}
     end
   end
 
@@ -128,19 +194,11 @@ defmodule HeDTLS.Cookie do
   defp client_hello?(<<22, _version::16, 0::16, _::binary>>), do: true
   defp client_hello?(_datagram), do: false
 
-  # Whether a ClientHello piece is the first one. A later piece only
-  # matters to a connection made from the first, so it isn't a new hello.
+  # The datagram's complete records, if there is at least one.
   #
-  #   first_piece(%Handshake{fragment_offset: 0})   #=> :first
-  #   first_piece(%Handshake{fragment_offset: 203}) #=> :later
-  defp first_piece(%Handshake{fragment_offset: 0}), do: :first
-  defp first_piece(%Handshake{}), do: :later
-
-  # The first complete record, if there is one.
-  #
-  #   first_record(<<22, ...complete...>>) #=> {:ok, [record | rest]}
-  #   first_record(<<22, 254>>)            #=> :error
-  defp first_record(datagram) do
+  #   records(<<22, ...complete...>>) #=> {:ok, [record | rest]}
+  #   records(<<22, 254>>)            #=> :error
+  defp records(datagram) do
     case Record.split(datagram) do
       {:ok, [_ | _] = records} -> {:ok, records}
       {:error, _reason, [_ | _] = records} -> {:ok, records}

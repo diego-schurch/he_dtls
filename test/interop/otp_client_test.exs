@@ -37,6 +37,114 @@ defmodule HeDTLS.Interop.OtpClientTest do
     end
   end
 
+  # MB-88 end to end (RFC 6347, 4.2.8): a second client from the address and
+  # port of the first gets its own connection. Through the proxy, every
+  # client reaches the server from the proxy's one port, as a client
+  # restarting behind a NAT would.
+  describe "a second client from the same address and port" do
+    test "after the first one vanished: the old connection makes way" do
+      {:ok, _server, port} = OtpClient.start_server(Pair.config())
+      {:ok, proxy} = OtpClient.start_proxy(port, c2s: [], s2c: [])
+      roots = Certs.get(:ecdsa).client.cacerts
+
+      # The first client goes quiet without closing
+      {:ok, _first} = OtpClient.connect(proxy, cacerts: roots)
+      assert_receive {:he_dtls, :established}, 2_000
+
+      {:ok, second} = OtpClient.connect(proxy, cacerts: roots)
+      assert_receive {:he_dtls, {:closed, :peer_restarted}}, 2_000
+      assert_receive {:he_dtls, :established}, 2_000
+
+      :ok = :ssl.send(second, "ping")
+      assert_receive {:he_dtls, {:data, "ping"}}, 2_000
+    end
+
+    test "after the first one closed: a new connection, not the closed one" do
+      {:ok, _server, port} = OtpClient.start_server(Pair.config())
+      {:ok, proxy} = OtpClient.start_proxy(port, c2s: [], s2c: [])
+      roots = Certs.get(:ecdsa).client.cacerts
+
+      {:ok, first} = OtpClient.connect(proxy, cacerts: roots)
+      :ok = :ssl.close(first)
+      assert_receive {:he_dtls, {:closed, :peer_closed}}, 2_000
+
+      {:ok, second} = OtpClient.connect(proxy, cacerts: roots)
+      :ok = :ssl.send(second, "ping")
+      assert_receive {:he_dtls, {:data, "ping"}}, 2_000
+    end
+  end
+
+  # Starts a connection from a plain UDP socket, so the test controls the
+  # client's port: the cookie exchange, then the ClientHello with the
+  # cookie. The server's conn waits for the client's next flight.
+  #
+  #   start_handshake(port) #=> socket, with a conn for it on the server
+  defp start_handshake(port) do
+    {:ok, socket} = :gen_udp.open(0, [:binary, active: false, ip: {127, 0, 0, 1}])
+    {client, first} = HeDTLS.Test.ScriptedClient.client_hello(HeDTLS.Test.ScriptedClient.new())
+    :ok = :gen_udp.send(socket, {127, 0, 0, 1}, port, first)
+    {:ok, {_, _, reply}} = :gen_udp.recv(socket, 0, 2_000)
+
+    {client, [{:handshake, _, %{cookie: cookie}}]} =
+      HeDTLS.Test.ScriptedClient.receive(client, reply)
+
+    {_client, hello} = HeDTLS.Test.ScriptedClient.client_hello(client, cookie)
+    :ok = :gen_udp.send(socket, {127, 0, 0, 1}, port, hello)
+    {:ok, _flight} = :gen_udp.recv(socket, 0, 2_000)
+    socket
+  end
+
+  # Sends a datagram, then waits until the server has handled it: a
+  # cookieless ClientHello sent after it gets a HelloVerifyRequest back,
+  # and the server takes datagrams in order.
+  #
+  #   send_handled(socket, port, "stray") #=> :ok
+  defp send_handled(socket, port, datagram) do
+    {_client, hello} = HeDTLS.Test.ScriptedClient.client_hello(HeDTLS.Test.ScriptedClient.new())
+    :ok = :gen_udp.send(socket, {127, 0, 0, 1}, port, datagram)
+    :ok = :gen_udp.send(socket, {127, 0, 0, 1}, port, hello)
+    {:ok, _hello_verify_request} = :gen_udp.recv(socket, 0, 2_000)
+    :ok
+  end
+
+  # The idle: option, for DTLS-Fuzzer: a client port the OS hands out again
+  # must not reach a connection left over from an earlier test.
+  describe "the server with idle:" do
+    test "forgets a connection that heard nothing for that long" do
+      {:ok, server, port} = OtpClient.start_server(Pair.config(), idle: 100)
+      socket = start_handshake(port)
+      assert map_size(OtpClient.conns(server)) == 1
+
+      Process.sleep(150)
+      :ok = send_handled(socket, port, "stray")
+      assert OtpClient.conns(server) == %{}
+      assert_receive {:he_dtls, {:forgotten, {{127, 0, 0, 1}, _port}}}
+    end
+
+    test "keeps a connection that hears from its client in time, however long in all" do
+      {:ok, server, port} = OtpClient.start_server(Pair.config(), idle: 200)
+      socket = start_handshake(port)
+
+      # 360 ms in all, but never 200 without a datagram
+      for _ <- 1..3 do
+        Process.sleep(120)
+        :ok = send_handled(socket, port, "stray")
+      end
+
+      assert map_size(OtpClient.conns(server)) == 1
+      refute_received {:he_dtls, {:forgotten, _}}
+    end
+
+    test "without it, keeps connections however long they wait" do
+      {:ok, server, port} = OtpClient.start_server(Pair.config())
+      socket = start_handshake(port)
+
+      Process.sleep(150)
+      :ok = send_handled(socket, port, "stray")
+      assert map_size(OtpClient.conns(server)) == 1
+    end
+  end
+
   # OS-12: openssl test/dtlstest.c @ da41929ba000, test_cookie; OS-13:
   # test_cookie_exchange, case 0 (DTLS 1.2); OS-15: test_listen. A real
   # client goes through the stateless cookie exchange and then the
