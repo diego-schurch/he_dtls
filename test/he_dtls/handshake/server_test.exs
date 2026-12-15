@@ -554,6 +554,124 @@ defmodule HeDTLS.Handshake.ServerTest do
     assert pair.client.server_finished == :ok
   end
 
+  # A client at the test address, from its first ClientHello: the
+  # ClientHello it sends back with the cookie `check_hello/3` gave it (made
+  # for `cookie_peer`). Returns the client and that datagram.
+  #
+  #   hello_with_cookie(config, <<7::256>>) #=> {client, client_hello}
+  defp hello_with_cookie(config, random, cookie_peer \\ Pair.peer()) do
+    {client, first} = ScriptedClient.client_hello(ScriptedClient.new(random: random))
+    {:reply, reply} = HeDTLS.check_hello(first, cookie_peer, config)
+    {client, [{:handshake, _, %{cookie: cookie}}]} = ScriptedClient.receive(client, reply)
+    {client, hello} = ScriptedClient.client_hello(client, cookie)
+    {client, IO.iodata_to_binary(hello)}
+  end
+
+  # BG-34 end to end (BoGo's -PackHandshake variants): the ClientHello with
+  # the cookie arrives in 2-byte pieces, all in one datagram. check_hello
+  # reads the cookie from the pieces, and the new connection puts the
+  # whole ClientHello back together and answers.
+  test "a ClientHello in 2-byte pieces in one datagram: :new, and the handshake completes" do
+    config = Pair.config()
+    {client, _hello} = hello_with_cookie(config, <<9::256>>)
+    {client, pieces} = ScriptedClient.resend_flight(client, fragment_size: 2)
+    assert HeDTLS.check_hello(pieces, Pair.peer(), config) == :new
+
+    pair = %{conn: HeDTLS.new_server(config, Pair.peer()), client: client, actions: [], items: []}
+    pair = Pair.step(pair, pieces)
+    assert %ServerHello{} = server_hello(pair.items)
+
+    {client, flight} = ScriptedClient.client_flight(pair.client, fragment_size: 2)
+    pair = Pair.step(%{pair | client: client}, flight)
+    assert :established in pair.actions
+  end
+
+  # RFC 6347, section 4.2.8: a client that starts over from the same address
+  # and port (a reboot, a NAT reusing the port) gets a new connection once a
+  # cookie shows it is really there. The old connection ends, sending
+  # nothing (its client is gone), and the caller starts a new one.
+  #
+  # MB-88: mbed TLS tests/ssl-opt.sh @ 597f393, "DTLS client reconnect from
+  # same port: reconnect" (reconnect_hard=1); MB-87, "...: reference": a
+  # resend is not a new client
+  describe "a client starting over from the same address" do
+    test "ends an established connection with :peer_restarted, sending nothing" do
+      config = Pair.config()
+      pair = Pair.connect(config)
+      {client, hello} = hello_with_cookie(config, <<7::256>>)
+      assert HeDTLS.check_hello(hello, Pair.peer(), config) == :new
+
+      {old, actions} = HeDTLS.handle_datagram(pair.conn, hello)
+      assert actions == [{:closed, :peer_restarted}]
+      assert HeDTLS.info(old).state == :closed
+
+      # A new connection takes the same datagram and the handshake completes
+      new = %{
+        conn: HeDTLS.new_server(config, Pair.peer()),
+        client: client,
+        actions: [],
+        items: []
+      }
+
+      new = Pair.step(new, hello)
+      {client, flight} = ScriptedClient.client_flight(new.client)
+      new = Pair.step(%{new | client: client}, flight)
+      assert :established in new.actions
+    end
+
+    test "ends a connection in the middle of its handshake" do
+      config = Pair.config()
+      pair = Pair.hello(config)
+      {_client, hello} = hello_with_cookie(config, <<7::256>>)
+
+      assert {_old, [{:timer, :cancel}, {:closed, :peer_restarted}]} =
+               HeDTLS.handle_datagram(pair.conn, hello)
+    end
+
+    test "a resend of the ClientHello that started the connection is not a restart" do
+      config = Pair.config()
+      {client, hello} = hello_with_cookie(config, <<7::256>>)
+
+      pair =
+        Pair.step(
+          %{conn: HeDTLS.new_server(config, Pair.peer()), client: client, actions: [], items: []},
+          hello
+        )
+
+      # Same random: not a new client (these exact bytes are then a replayed
+      # record, so nothing is sent)
+      pair = Pair.step(pair, hello)
+      refute {:closed, :peer_restarted} in pair.actions
+      assert HeDTLS.info(pair.conn).state == :wait_client_key_exchange
+    end
+
+    test "needs a cookie that is valid for this address" do
+      config = Pair.config()
+      pair = Pair.connect(config)
+
+      # A cookie made for another address
+      {_client, elsewhere} = hello_with_cookie(config, <<7::256>>, {{192, 0, 2, 99}, 4433})
+      assert HeDTLS.handle_datagram(pair.conn, elsewhere) == {pair.conn, []}
+
+      # No cookie
+      {_client, no_cookie} = ScriptedClient.client_hello(ScriptedClient.new(random: <<8::256>>))
+      assert HeDTLS.handle_datagram(pair.conn, IO.iodata_to_binary(no_cookie)) == {pair.conn, []}
+    end
+
+    test "a ClientHello that isn't a datagram's first record is not a restart" do
+      # check_hello/3 reads only the first record, so the connection checks
+      # the cookie itself: a spoofed datagram can't end a live session
+      config = Pair.config()
+      pair = Pair.connect(config)
+      {_client, hello} = hello_with_cookie(config, <<7::256>>)
+      {client, data} = ScriptedClient.application_data(pair.client, "still here")
+
+      pair = Pair.step(%{pair | client: client}, [data, hello])
+      assert pair.actions == [{:data, "still here"}]
+      assert HeDTLS.info(pair.conn).state == :established
+    end
+  end
+
   describe "after the handshake" do
     # MB-10: mbed TLS tests/ssl-opt.sh @ ae4c2b2532fe, "DTLS client reconnect
     # from same port: attacker-injected": a ClientHello injected from the

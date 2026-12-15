@@ -185,4 +185,163 @@ defmodule HeDTLS.CookieTest do
       assert {:reply, _} = HeDTLS.check_hello(second, @peer, b, 1_000)
     end
   end
+
+  # A client's ClientHello again, cut into pieces of at most `size` bytes,
+  # each in its own record, all in one datagram.
+  #
+  #   in_pieces(client, 2) #=> <<22, 254, 253, 0, 0, ...>> (one record per 2 bytes)
+  defp in_pieces(client, size) do
+    {_client, datagram} = ScriptedClient.resend_flight(client, fragment_size: size)
+    datagram
+  end
+
+  # The records of a datagram, in reverse order.
+  #
+  #   reversed(<<record1, record2>>) #=> <<record2, record1>>
+  defp reversed(datagram) do
+    {:ok, records} = HeDTLS.Record.split(datagram)
+    records |> Enum.reverse() |> IO.iodata_to_binary()
+  end
+
+  # An epoch 0 handshake record holding one ClientHello piece.
+  #
+  #   piece_record(1, 7, 0, 200, <<254, 253>>) #=> <<22, 254, 253, 0, 0, ...>>
+  defp piece_record(record_seq, message_seq, offset, length, bytes) do
+    fragment =
+      HeDTLS.Handshake.encode_fragment(%HeDTLS.Handshake{
+        type: :client_hello,
+        length: length,
+        message_seq: message_seq,
+        fragment_offset: offset,
+        fragment: bytes
+      })
+
+    {:ok, record} =
+      HeDTLS.Record.encode(%HeDTLS.Record{
+        type: :handshake,
+        version: :dtls1_2,
+        epoch: 0,
+        sequence: record_seq,
+        fragment: fragment
+      })
+
+    IO.iodata_to_binary(record)
+  end
+
+  # The cookie and message_seq of a HelloVerifyRequest reply.
+  #
+  #   cookie_of({:reply, hvr}) #=> {<<32 bytes>>, 0}
+  defp cookie_of({:reply, reply}) do
+    [{:handshake, seq, %HeDTLS.Handshake.HelloVerifyRequest{cookie: cookie}}] =
+      ScriptedClient.read(IO.iodata_to_binary(reply))
+
+    {cookie, seq}
+  end
+
+  # BG-34 (BoGo state_machine_tests.go, the -PackHandshake variants): the
+  # ClientHello in 2-byte pieces, all in one datagram. Every piece is read,
+  # still without keeping state, as far as the cookie.
+  describe "check_hello/3 with a ClientHello in pieces" do
+    test "pieces in one datagram: a HelloVerifyRequest, then :new with the cookie" do
+      {client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      reply = HeDTLS.check_hello(in_pieces(client, 2), @peer, config(), 1_000)
+      assert cookie_of(reply) == cookie_of(HeDTLS.check_hello(whole, @peer, config(), 1_000))
+
+      {cookie, 0} = cookie_of(reply)
+      {client, _second} = ScriptedClient.client_hello(client, cookie)
+      assert :new = HeDTLS.check_hello(in_pieces(client, 2), @peer, config(), 1_000)
+    end
+
+    test "the HelloVerifyRequest takes the record sequence of the first piece" do
+      {client, _whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      pieces = in_pieces(client, 2)
+      <<_::binary-size(5), first_seq::48, _::binary>> = pieces
+      {:reply, reply} = HeDTLS.check_hello(reversed(pieces), @peer, config(), 1_000)
+      assert <<22, 0xFE, 0xFF, 0::16, ^first_seq::48, _::binary>> = IO.iodata_to_binary(reply)
+    end
+
+    property "any piece size, in order or not: the same answer as the whole ClientHello" do
+      {client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      expected = cookie_of(HeDTLS.check_hello(whole, @peer, config(), 1_000))
+
+      check all(size <- integer(1..120), reverse? <- boolean()) do
+        pieces = in_pieces(client, size)
+        pieces = if reverse?, do: reversed(pieces), else: pieces
+        assert cookie_of(HeDTLS.check_hello(pieces, @peer, config(), 1_000)) == expected
+      end
+    end
+
+    test "pieces that stop before the cookie are :drop" do
+      {client, _whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      {:ok, records} = HeDTLS.Record.split(in_pieces(client, 2))
+      # 2 + 32 + 1 bytes: version, random and the session ID length
+      first = records |> Enum.take(17) |> IO.iodata_to_binary()
+      assert :drop = HeDTLS.check_hello(first, @peer, config(), 1_000)
+    end
+
+    test "a gap before the cookie is :drop" do
+      {client, _whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      {:ok, records} = HeDTLS.Record.split(in_pieces(client, 2))
+      gapped = records |> List.delete_at(5) |> IO.iodata_to_binary()
+      assert :drop = HeDTLS.check_hello(gapped, @peer, config(), 1_000)
+    end
+
+    test "only later pieces are :not_hello" do
+      {client, _whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      {:ok, [_first | later]} = HeDTLS.Record.split(in_pieces(client, 2))
+      assert :not_hello = HeDTLS.check_hello(IO.iodata_to_binary(later), @peer, config(), 1_000)
+    end
+
+    test "pieces of another ClientHello don't fill the gaps" do
+      {_client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      <<_record::binary-size(13), _header::binary-size(12), body::binary>> = whole
+      length = byte_size(body)
+
+      # The start of message 0 and the rest of message 1: the bytes would
+      # fit, but they are not the same message
+      start = piece_record(0, 0, 0, length, binary_part(body, 0, 20))
+      rest = piece_record(1, 1, 20, length, binary_part(body, 20, length - 20))
+
+      assert :drop = HeDTLS.check_hello(start <> rest, @peer, config(), 1_000)
+
+      # The same with a different length: not the same message either
+      rest = piece_record(1, 0, 20, length + 1, binary_part(body, 20, length - 20) <> <<0>>)
+      assert :drop = HeDTLS.check_hello(start <> rest, @peer, config(), 1_000)
+    end
+  end
+
+  # BG-35 (BoGo dtls_tests.go, DTLS-FragmentWindow-UpperLimit-Discard-Server-
+  # TLS12): a ClientHello piece far ahead (message_seq 7) before the real
+  # one. As OpenSSL's DTLSv1_listen, ClientHellos above message_seq 2 are
+  # ignored.
+  describe "check_hello/3 with a ClientHello far ahead" do
+    test "is ignored, and the real ClientHello after it gets the answer" do
+      {client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      <<_record::binary-size(13), _header::binary-size(12), body::binary>> = whole
+      ahead = piece_record(0, 7, 0, byte_size(body), body)
+
+      reply = HeDTLS.check_hello(ahead <> in_pieces(client, 500), @peer, config(), 1_000)
+      assert {_cookie, 0} = cookie_of(reply)
+    end
+
+    test "alone is :drop" do
+      {_client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      <<_record::binary-size(13), _header::binary-size(12), body::binary>> = whole
+
+      for seq <- [3, 7, 0xFFFF] do
+        ahead = piece_record(0, seq, 0, byte_size(body), body)
+        assert :drop = HeDTLS.check_hello(ahead, @peer, config(), 1_000)
+      end
+    end
+
+    test "message_seq 1 and 2 still count" do
+      {_client, whole} = ScriptedClient.client_hello(ScriptedClient.new())
+      <<_record::binary-size(13), _header::binary-size(12), body::binary>> = whole
+
+      for seq <- [1, 2] do
+        hello = piece_record(0, seq, 0, byte_size(body), body)
+        assert {_cookie, ^seq} = cookie_of(HeDTLS.check_hello(hello, @peer, config(), 1_000))
+      end
+    end
+  end
 end

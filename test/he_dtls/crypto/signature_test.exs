@@ -254,6 +254,29 @@ defmodule HeDTLS.Crypto.SignatureTest do
 
   # The illustrated handshake's real ServerKeyExchange signature, checked with
   # the server certificate's key
+  # HE-22: an RSA signature must be exactly as long as the key (RFC 8017,
+  # 8.2.2 step 1), as OpenSSL, BoringSSL and Go require. DTLS-Fuzzer's
+  # TLS-Attacker drops the leading zero byte of about one signature in 256;
+  # padded back it would verify, but it is refused.
+  test "an RSA signature one byte short is refused, even if padding it would verify" do
+    # A message whose signature starts with a zero byte: about 1 in 256
+    {message, signature} =
+      Enum.find_value(1..5_000, fn i ->
+        message = "message #{i}"
+
+        case Signature.sign(:rsa_pkcs1_sha256, @rsa_key, message) do
+          {:ok, <<0, _::binary>> = signature} -> {message, signature}
+          _other -> nil
+        end
+      end)
+
+    <<0, short::binary>> = signature
+    assert Signature.verify(:rsa_pkcs1_sha256, @rsa_public, message, signature) == :ok
+
+    assert Signature.verify(:rsa_pkcs1_sha256, @rsa_public, message, short) ==
+             {:error, :decrypt_error}
+  end
+
   test "the illustrated ServerKeyExchange signature" do
     vectors = HeDTLS.Test.Vectors.json!("illustrated_tls12/handshake.json")
     <<_::binary-size(9), body::binary>> = hex!(vectors["records"]["serverkeyexchange"])

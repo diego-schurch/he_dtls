@@ -79,11 +79,13 @@ defmodule HeDTLS.External.CheckModel do
   end
 
   # Whether a transition is the server finishing the handshake: its output
-  # holds the server's Finished.
+  # holds the server's Finished. Outputs are joined with "|" (current
+  # DTLS-Fuzzer) or "," (older models, like its examples).
   #
+  #   finished?(%{output: "CHANGE_CIPHER_SPEC|FINISHED"}) #=> true
   #   finished?(%{output: "CHANGE_CIPHER_SPEC,FINISHED"}) #=> true
   #   finished?(%{output: "TIMEOUT"}) #=> false
-  defp finished?(edge), do: edge.output |> String.split(",") |> Enum.member?("FINISHED")
+  defp finished?(edge), do: edge.output |> String.split(["|", ","]) |> Enum.member?("FINISHED")
 
   # The shortest input sequence that ends in a server Finished, or nil.
   #

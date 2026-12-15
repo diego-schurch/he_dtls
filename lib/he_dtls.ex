@@ -57,7 +57,10 @@ defmodule HeDTLS do
       timer; call `handle_timeout/1` when it fires
     * `{:closed, reason}` - the connection is over, always last. `reason` is
       `:normal` (after `close/1`), `:peer_closed` (the client sent
-      close_notify), `{:alert, description}` (we failed it, and sent the
+      close_notify), `:peer_restarted` (the client started over from the
+      same address and port, and proved it with a cookie: drop this
+      connection and start a new one with the same datagram, RFC 6347
+      section 4.2.8), `{:alert, description}` (we failed it, and sent the
       alert just before) or `{:peer_alert, description}` (the client did)
   """
 
@@ -66,7 +69,12 @@ defmodule HeDTLS do
           | {:data, binary()}
           | :established
           | {:timer, pos_integer() | :cancel}
-          | {:closed, :normal | :peer_closed | {:alert, atom()} | {:peer_alert, atom() | 0..255}}
+          | {:closed,
+             :normal
+             | :peer_closed
+             | :peer_restarted
+             | {:alert, atom()}
+             | {:peer_alert, atom() | 0..255}}
 
   @doc """
   Decides what to do with a datagram from a client that may not have a

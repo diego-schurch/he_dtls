@@ -65,7 +65,19 @@ defmodule EchoServer do
 
       :new ->
         conn = Map.get_lazy(state.conns, peer, fn -> HeDTLS.new_server(state.config, peer) end)
-        handle(state, peer, HeDTLS.handle_datagram(conn, datagram))
+
+        {_conn, actions} = result = HeDTLS.handle_datagram(conn, datagram)
+        state = handle(state, peer, result)
+
+        # The client started over from the same address and port (RFC 6347,
+        # 4.2.8): its old connection is done, and a new one takes this
+        # ClientHello
+        if List.last(actions) == {:closed, :peer_restarted} do
+          new = HeDTLS.new_server(state.config, peer)
+          handle(state, peer, HeDTLS.handle_datagram(new, datagram))
+        else
+          state
+        end
 
       :not_hello ->
         case state.conns do
