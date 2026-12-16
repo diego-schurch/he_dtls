@@ -307,4 +307,18 @@ defmodule HeDTLS.RecordTest do
       <<type, version::binary, header::binary, length::16, body::binary, rest::binary>>
     end
   end
+
+  # HE-28 (mutation sweep): the largest fragment the length field holds
+  test "a fragment of exactly 0xFFFF bytes encodes, one more doesn't" do
+    record = %HeDTLS.Record{
+      type: :application_data,
+      version: :dtls1_2,
+      epoch: 1,
+      sequence: 1,
+      fragment: ""
+    }
+
+    assert {:ok, _} = HeDTLS.Record.encode(%{record | fragment: :binary.copy(<<1>>, 0xFFFF)})
+    assert {:error, _} = HeDTLS.Record.encode(%{record | fragment: :binary.copy(<<1>>, 0x10000)})
+  end
 end

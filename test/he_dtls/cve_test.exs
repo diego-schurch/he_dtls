@@ -133,16 +133,22 @@ defmodule HeDTLS.CVETest do
 
   # CV-05: CVE-2014-0195, OpenSSL. A later fragment of a message declaring
   # a longer message than the first overflowed the buffer. Here: fragments
-  # that disagree on the length, or reach past it, are refused, and a
-  # connection drops their record (RFC 6347 4.1.2.7: epoch 0 has no MAC,
-  # so one forged record mustn't end a handshake).
+  # that disagree on the length are never merged. Between authenticated
+  # epochs the newer is refused; in epoch 0, which has no MAC, it replaces
+  # the older (HE-25). A fragment reaching past its own length is refused,
+  # and a connection drops its record (RFC 6347 4.1.2.7).
   describe "CVE-2014-0195: fragments that disagree on the message length" do
     test "in the buffer" do
-      buffer = Reassembly.new()
-      {:ok, buffer, :fresh} = Reassembly.push(buffer, 0, fragment(16, 33, 0, 0, <<1::80>>))
+      longer = fragment(16, 5_000, 0, 10, :binary.copy(<<2>>, 4_000))
+      first = fragment(16, 33, 0, 0, <<1::80>>)
 
-      assert {:error, :illegal_parameter} =
-               Reassembly.push(buffer, 0, fragment(16, 5_000, 0, 10, :binary.copy(<<2>>, 4_000)))
+      {:ok, buffer, :fresh} = Reassembly.push(Reassembly.new(), 1, first)
+      assert {:error, :illegal_parameter} = Reassembly.push(buffer, 1, longer)
+
+      {:ok, buffer, :fresh} = Reassembly.push(Reassembly.new(), 0, first)
+      {:ok, replaced, :fresh} = Reassembly.push(buffer, 0, longer)
+      assert replaced.pieces == 1
+      assert %{length: 5_000, pieces: [{10, _}]} = replaced.messages[0]
 
       assert {:error, _} = Reassembly.push(buffer, 0, fragment(16, 33, 0, 30, <<3::80>>))
     end
@@ -325,6 +331,22 @@ defmodule HeDTLS.CVETest do
     pair = Pair.hello(Pair.config())
     next = pair.conn.incoming.next
     forged = record(:handshake, 0, 10, fragment(16, 40, next + 1, 0, <<1::80>>))
+
+    pair = Pair.step(pair, forged)
+    assert pair.conn.incoming.pieces == 1
+
+    {client, records} = flight_records(pair)
+    pair = Pair.step(%{pair | client: client}, records)
+    assert :established in pair.actions
+  end
+
+  # HE-25 end to end: a forged epoch 0 piece where the client's
+  # ClientKeyExchange goes, sent before the flight. The real one comes
+  # after it, in epoch 0 too, and replaces it.
+  test "HE-25: a forged epoch 0 piece where the ClientKeyExchange goes doesn't block it" do
+    pair = Pair.hello(Pair.config())
+    next = pair.conn.incoming.next
+    forged = record(:handshake, 0, 10, fragment(16, 40, next, 0, <<1::80>>))
 
     pair = Pair.step(pair, forged)
     assert pair.conn.incoming.pieces == 1

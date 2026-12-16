@@ -112,7 +112,7 @@ defmodule HeDTLS.Crypto.Chain do
   defp decodes(chain) do
     Enum.reduce_while(chain, :ok, fn der, :ok ->
       try do
-        :public_key.pkix_decode_cert(der, :otp)
+        _ = :public_key.pkix_decode_cert(der, :otp)
         {:cont, :ok}
       rescue
         _ -> {:halt, {:error, :bad_certificate}}

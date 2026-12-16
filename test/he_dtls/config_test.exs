@@ -207,4 +207,101 @@ defmodule HeDTLS.ConfigTest do
       end
     end
   end
+
+  # HE-27: what coverage showed untested. Each bad option or file gets its
+  # own message.
+  describe "bad files and options" do
+    @describetag :tmp_dir
+
+    # A PEM file of entries.
+    #
+    #   pem!(dir, "x.pem", [{:Certificate, der, :not_encrypted}]) #=> path
+    defp pem!(dir, name, entries) do
+      path = Path.join(dir, name)
+      File.write!(path, :public_key.pem_encode(entries))
+      path
+    end
+
+    test "a certificate file with no certificate", %{tmp_dir: dir} do
+      side = Certs.get(:ecdsa).server
+      keyfile = pem!(dir, "key.pem", [:public_key.pem_entry_encode(:ECPrivateKey, side.key)])
+
+      assert_raise ArgumentError, ~r/:certfile: no certificate/, fn ->
+        Config.new!(certfile: keyfile, key: side.key)
+      end
+    end
+
+    test "an encrypted key file", %{tmp_dir: dir} do
+      side = Certs.get(:ecdsa).server
+      cipher = {{~c"AES-128-CBC", :crypto.strong_rand_bytes(16)}, ~c"secret"}
+
+      keyfile =
+        pem!(dir, "key.pem", [:public_key.pem_entry_encode(:ECPrivateKey, side.key, cipher)])
+
+      assert_raise ArgumentError, ~r/:keyfile: encrypted keys are not supported/, fn ->
+        Config.new!(cert: side.cert, keyfile: keyfile)
+      end
+    end
+
+    test "a key file that doesn't decode", %{tmp_dir: dir} do
+      side = Certs.get(:ecdsa).server
+      keyfile = pem!(dir, "key.pem", [{:ECPrivateKey, "not DER", :not_encrypted}])
+
+      assert_raise ArgumentError, ~r/:keyfile: can't decode the key/, fn ->
+        Config.new!(cert: side.cert, keyfile: keyfile)
+      end
+    end
+
+    test "an EC key on a curve HeDTLS can't sign with" do
+      side = Certs.get(:ecdsa).server
+      key = :public_key.generate_key({:namedCurve, :secp224r1})
+
+      assert_raise ArgumentError, ~r/:key: unsupported key type/, fn ->
+        Config.new!(cert: side.cert, key: key)
+      end
+    end
+
+    test "both :cacerts and :cacertfile", %{tmp_dir: dir} do
+      side = Certs.get(:ecdsa).server
+
+      cafile =
+        pem!(dir, "ca.pem", for(der <- side.cacerts, do: {:Certificate, der, :not_encrypted}))
+
+      assert_raise ArgumentError, ~r/only one of :cacerts and :cacertfile/, fn ->
+        Config.new!(cert: side.cert, key: side.key, cacerts: side.cacerts, cacertfile: cafile)
+      end
+    end
+
+    test ":cacerts that aren't a list of DER certificates" do
+      side = Certs.get(:ecdsa).server
+
+      assert_raise ArgumentError, ~r/:cacerts: expected a list of DER certificates/, fn ->
+        Config.new!(cert: side.cert, key: side.key, cacerts: hd(side.cacerts))
+      end
+
+      assert_raise ArgumentError, ~r/:cacerts: expected DER certificates/, fn ->
+        Config.new!(cert: side.cert, key: side.key, cacerts: [123])
+      end
+    end
+  end
+
+  # HE-28 (mutation sweep): the edges of each range are allowed
+  test "the smallest allowed values" do
+    config =
+      Config.new!(
+        base() ++
+          [
+            verify_depth: 0,
+            retransmit: [initial: 500, max: 500],
+            cookie_secret: :binary.copy(<<1>>, 16)
+          ]
+      )
+
+    assert config.verify_depth == 0
+    assert config.retransmit == [initial: 500, max: 500]
+
+    assert_raise ArgumentError, ~r/:cookie_secret/, fn ->
+      Config.new!(base() ++ [cookie_secret: :binary.copy(<<1>>, 15)])
+    end
+  end
 end

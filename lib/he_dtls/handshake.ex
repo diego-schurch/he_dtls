@@ -87,17 +87,20 @@ defmodule HeDTLS.Handshake do
   """
   @spec encode(Messages.message(), 0..0xFFFF) :: {:ok, binary()} | {:error, atom()}
   def encode(message, message_seq) do
-    with {:ok, body} <- Messages.encode(message),
-         true <- byte_size(body) <= 0xFFFFFF || {:error, :too_large} do
-      fragment = %__MODULE__{
-        type: Messages.type(message),
-        length: byte_size(body),
-        message_seq: message_seq,
-        fragment_offset: 0,
-        fragment: body
-      }
+    with {:ok, body} <- Messages.encode(message) do
+      if byte_size(body) > 0xFFFFFF do
+        {:error, :too_large}
+      else
+        fragment = %__MODULE__{
+          type: Messages.type(message),
+          length: byte_size(body),
+          message_seq: message_seq,
+          fragment_offset: 0,
+          fragment: body
+        }
 
-      {:ok, encode_fragment(fragment)}
+        {:ok, encode_fragment(fragment)}
+      end
     end
   end
 

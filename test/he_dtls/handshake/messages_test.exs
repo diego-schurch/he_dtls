@@ -678,4 +678,10 @@ defmodule HeDTLS.Handshake.MessagesTest do
       if cut, do: binary_part(changed, 0, at), else: binary_part(changed, 0, byte_size(seed))
     end
   end
+
+  # HE-28 (mutation sweep): a ClientKeyExchange must carry a key
+  test "a ClientKeyExchange with an empty key doesn't decode" do
+    assert {:error, _} = HeDTLS.Handshake.Messages.decode(:client_key_exchange, <<0>>)
+    assert {:ok, _} = HeDTLS.Handshake.Messages.decode(:client_key_exchange, <<1, 4>>)
+  end
 end

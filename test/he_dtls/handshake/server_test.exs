@@ -361,6 +361,15 @@ defmodule HeDTLS.Handshake.ServerTest do
 
       assert pair.client.server_finished == :ok
     end
+
+    # HE-28 (mutation sweep): a supported_versions list that is empty or
+    # has an odd length doesn't parse
+    test "supported_versions empty or of odd length is a decode_error" do
+      for raw <- [<<0>>, <<3, 0xFE, 0xFD, 0xFE>>] do
+        assert {:decode_error, _} =
+                 refused(extensions: extensions(supported_versions: {:raw, raw}))
+      end
+    end
   end
 
   describe "message order" do
@@ -797,5 +806,47 @@ defmodule HeDTLS.Handshake.ServerTest do
         end
       end
     end
+  end
+
+  # HE-27: what coverage showed untested in Handshake.Server.
+  describe "messages the server isn't ready for" do
+    # A server state that has seen nothing past the hello: no client
+    # certificate asked for, no keys yet.
+    #
+    #   bare() #=> %HeDTLS.Handshake.Server{private_key: nil, ...}
+    defp bare do
+      %HeDTLS.Handshake.Server{
+        client_random: <<0::256>>,
+        server_random: <<0::256>>,
+        suite: nil,
+        group: nil,
+        private_key: nil,
+        ems?: false
+      }
+    end
+
+    test "each step refuses its message before its time" do
+      server = bare()
+
+      assert {:error, :unexpected_message} =
+               HeDTLS.Handshake.Server.client_certificate(server, "")
+
+      assert {:error, :unexpected_message} =
+               HeDTLS.Handshake.Server.certificate_verify(server, "")
+
+      assert {:error, :unexpected_message} =
+               HeDTLS.Handshake.Server.client_key_exchange(server, "")
+
+      assert {:error, :unexpected_message} = HeDTLS.Handshake.Server.client_finished(server, "")
+    end
+  end
+
+  # HE-27 (as BoGo's TrailingMessageData-ClientFinished-DTLS): a Finished
+  # of the wrong length is a decode_error.
+  test "a client Finished of the wrong length" do
+    pair = Pair.hello(Pair.config())
+    {client, flight} = ScriptedClient.client_flight(pair.client, verify_data: <<0::104>>)
+    pair = Pair.step(%{pair | client: client}, flight)
+    assert List.last(pair.actions) == {:closed, {:alert, :decode_error}}
   end
 end
