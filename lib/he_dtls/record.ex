@@ -175,6 +175,10 @@ defmodule HeDTLS.Record do
   defp split(<<first, _::binary>>, acc) when first in 0x20..0x3F,
     do: {:error, :unified_header, Enum.reverse(acc)}
 
+  # Each record is built anew, not cut out of the datagram: a piece of a
+  # binary keeps the whole binary alive, and a conn keeps some records (and
+  # pieces of them) for later. Copying here means nothing kept can hold on
+  # to a datagram (HE-23).
   defp split(<<header::binary-size(11), length::16, rest::binary>>, acc)
        when byte_size(rest) >= length do
     <<fragment::binary-size(^length), rest::binary>> = rest

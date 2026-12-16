@@ -46,8 +46,8 @@ edited by hand as tests are written.
 | WS | 1 | 1 | 0 | 0 | 0 | 0 |
 | DF | 7 | 6 | 0 | 0 | 0 | 1 |
 | OT | 6 | 6 | 0 | 0 | 0 | 0 |
-| HE | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **345** | **239** | **0** | **0** | **44** | **62** |
+| HE | 23 | 23 | 0 | 0 | 0 | 0 |
+| **All** | **346** | **240** | **0** | **0** | **44** | **62** |
 
 `todo` rows by phase: .
 
@@ -450,3 +450,4 @@ edited by hand as tests are written.
 | HE-20 | Decode any bytes without crashing: datagram entry point | 4 | `record_test.exs` | green | Property test. Codec half done in phase 2 (record_test.exs); the rest needs handle_datagram/2. handle_datagram/2 half in handshake/server_test.exs |
 | HE-21 | Fragment a flight at every byte boundary and reassemble | 5 | `handshake/reassembly_test.exs` | green | Property test |
 | HE-22 | An RSA signature one byte short is refused, even if padding it would verify (RFC 8017 8.2.2) | 8 | `crypto/signature_test.exs` | green | Found by DTLS-Fuzzer: TLS-Attacker drops the leading zero of about 1 RSA signature in 256 (blockers.md B1); OpenSSL, BoringSSL and Go refuse these too |
+| HE-23 | Our own: what a conn keeps (pieces, early records, the handshake's state) holds no datagram or record beyond its own bytes. A BEAM sub-binary keeps its whole parent alive | 8 | `memory_test.exs` | green | Already safe, by two copies: Record.split builds each record anew, Reassembly's join copies each piece. The tests fail if either goes (checked). Measured with :binary.referenced_byte_size |

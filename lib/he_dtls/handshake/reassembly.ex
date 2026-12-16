@@ -260,7 +260,9 @@ defmodule HeDTLS.Handshake.Reassembly do
       binary_part(a_bytes, from - a, to - from) == binary_part(b_bytes, from - b, to - from)
   end
 
-  # Joins pieces that overlap or touch into one.
+  # Joins pieces that overlap or touch into one. The result is always a new
+  # binary, also for a single piece, so a kept piece holds none of the rest
+  # of its record (HE-23).
   #
   #   join([{2, <<3>>}, {0, <<1, 2>>}]) #=> {0, <<1, 2, 3>>}
   defp join(pieces) do
