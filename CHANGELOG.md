@@ -38,6 +38,11 @@ The first release: a DTLS 1.2 server, sans-IO.
 - The cookie check reads a ClientHello cut into pieces, as long as the
   pieces up to the cookie arrive in one datagram, and ignores ClientHellos
   with message_seq above 2, as OpenSSL does
+- Handshake pieces still buffered when the handshake completes are freed
+  (as OpenSSL's CVE-2016-2179)
+- An authenticated (epoch 1) handshake fragment replaces unauthenticated
+  epoch 0 pieces it disagrees with, so one forged record can't block the
+  client's Finished
 
 ### Not included
 

@@ -599,7 +599,8 @@ defmodule HeDTLS.Connection do
   end
 
   # Sends ChangeCipherSpec and our Finished in one datagram, and starts
-  # epoch 1 for writing.
+  # epoch 1 for writing. Pieces kept for the handshake are dropped
+  # (CVE-2016-2179).
   #
   #   established(conn, finished) #=> {%{conn | state: :established}, [{:send, datagram}, :established]}
   defp established(conn, finished) do
@@ -611,6 +612,7 @@ defmodule HeDTLS.Connection do
       | state: :established,
         write: write,
         pending: nil,
+        incoming: Reassembly.clear(conn.incoming),
         flight: [:change_cipher_spec, {:sealed, finished}],
         timeout: nil,
         resend_on: conn.handshake.receive_seq - 1

@@ -111,13 +111,34 @@ defmodule HeDTLS.Handshake.Reassembly do
   end
 
   @doc """
+  Forgets every kept piece, keeping the next message_seq. For the end of
+  the handshake: nothing kept for it is needed any more (OpenSSL's
+  CVE-2016-2179 kept such messages for good), but a resent Finished or a
+  ClientHello asking to renegotiate is still told apart by message_seq.
+
+  ## Examples
+
+      iex> buffer = HeDTLS.Handshake.Reassembly.new()
+      iex> {:ok, buffer, :fresh} = HeDTLS.Handshake.Reassembly.push(buffer, 0, <<20, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 1, 7>>)
+      iex> buffer.pieces
+      1
+      iex> HeDTLS.Handshake.Reassembly.clear(buffer).pieces
+      0
+
+  """
+  @spec clear(t()) :: t()
+  def clear(%__MODULE__{} = buffer), do: %{buffer | messages: %{}, pieces: 0}
+
+  @doc """
   Adds the fragments of one handshake record, read in `epoch`. Returns the
   new buffer and whether the record held old messages (see `result/0`), or
   an error and no change:
 
     * `:decode_error` - the fragments don't parse
     * `:illegal_parameter` - a fragment disagrees with what is kept: its
-      epoch, type or length, or overlapping bytes
+      epoch, type or length, or overlapping bytes. Except: a fragment of
+      an epoch above 0 replaces pieces of its message kept from epoch 0,
+      since it is authenticated and they aren't (epoch 0 has no MAC)
     * `:too_large` - a message above `max_message_length/0`, or more pieces
       than `max_pieces/0`
 
@@ -198,6 +219,8 @@ defmodule HeDTLS.Handshake.Reassembly do
        do: {:ok, buffer, :fresh}
 
   defp add(buffer, epoch, %Handshake{message_seq: seq} = fragment) do
+    buffer = forget_earlier(buffer, seq, epoch)
+
     message =
       Map.get(buffer.messages, seq, %{
         type: fragment.type,
@@ -224,6 +247,27 @@ defmodule HeDTLS.Handshake.Reassembly do
             {:ok, %{buffer | messages: messages, pieces: count}, :fresh}
           end
         end
+    end
+  end
+
+  # Drops the kept pieces of message `seq` if they came in epoch 0 and
+  # `epoch` is above 0: a fragment of a later epoch is authenticated, and
+  # epoch 0 pieces aren't, so they may be forged (HE-24). Between two
+  # authenticated epochs the usual check stays (PI-88).
+  #
+  #   forget_earlier(buffer_with_epoch_0_pieces_of_3, 3, 1) #=> buffer without them
+  #   forget_earlier(buffer, 3, 0)                          #=> buffer
+  defp forget_earlier(buffer, seq, epoch) do
+    case Map.fetch(buffer.messages, seq) do
+      {:ok, %{epoch: 0, pieces: pieces}} when epoch > 0 ->
+        %{
+          buffer
+          | messages: Map.delete(buffer.messages, seq),
+            pieces: buffer.pieces - length(pieces)
+        }
+
+      _ ->
+        buffer
     end
   end
 
