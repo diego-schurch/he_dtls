@@ -285,6 +285,30 @@ defmodule HeDTLS.BogoShimTest do
     assert stderr =~ "before the handshake"
   end
 
+  # For the BoGo runs: which flags make the shim skip tests (agent/blockers.md
+  # B2). Each skip adds a line, the reason and then all the flags.
+  test "with a skip log, each skip writes its reason and the flags", %{tmp_dir: dir} do
+    log = Path.join(dir, "skips.txt")
+    alpn = ~w(-server -dtls -select-alpn foo)
+    client = ~w(-dtls -key-file k.pem)
+
+    assert {89, _} = ExUnit.CaptureIO.with_io(:stderr, fn -> Shim.run(alpn, log) end)
+    assert {89, _} = ExUnit.CaptureIO.with_io(:stderr, fn -> Shim.run(client, log) end)
+
+    assert File.read!(log) ==
+             "-select-alpn\t-server -dtls -select-alpn foo\n" <>
+               "client tests (no -server)\t-dtls -key-file k.pem\n"
+  end
+
+  test "without a skip log, nothing is written", %{tmp_dir: dir} do
+    assert {89, _} =
+             ExUnit.CaptureIO.with_io(:stderr, fn ->
+               Shim.run(~w(-server -dtls -select-alpn foo), nil)
+             end)
+
+    assert File.ls!(dir) == []
+  end
+
   test "-is-handshaker-supported answers No" do
     assert ExUnit.CaptureIO.capture_io(fn ->
              assert Shim.run(["-is-handshaker-supported"]) == 0

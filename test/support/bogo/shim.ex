@@ -25,8 +25,12 @@ defmodule HeDTLS.Test.Bogo.Shim do
   XORed with 0xff, until the runner closes the connection. Exit codes: 0
   passed, 1 failed (the reason on stderr), 89 unimplemented (skipped).
 
-  Run through `test/external/bogo/he_dtls_shim`; `run/1` is the same
+  Run through `test/external/bogo/he_dtls_shim`; `run/2` is the same
   without halting, for tests.
+
+  With `HEDTLS_BOGO_SKIPS` set to a file, each skipped test adds a line to
+  it: the reason, a tab, and all its flags. That shows which flags the shim
+  should learn next.
   """
 
   alias HeDTLS.Test.Bogo.Flags
@@ -49,14 +53,15 @@ defmodule HeDTLS.Test.Bogo.Shim do
   """
   @spec main([String.t()]) :: no_return()
   def main(argv) do
-    code = run(argv)
+    code = run(argv, System.get_env("HEDTLS_BOGO_SKIPS"))
     System.halt(code)
   end
 
   @doc """
   Runs one test: parses the flags, connects to the runner, serves the
   connection. Returns the exit code (0, 1 or 89); failures are explained on
-  stderr.
+  stderr. With `skip_log` (a file path), a skip also adds a line there: the
+  reason, a tab and the flags.
 
   ## Examples
 
@@ -66,8 +71,8 @@ defmodule HeDTLS.Test.Bogo.Shim do
       {89, "UNIMPLEMENTED: -select-alpn\\n"}
 
   """
-  @spec run([String.t()]) :: 0 | 1 | 89
-  def run(argv) do
+  @spec run([String.t()], Path.t() | nil) :: 0 | 1 | 89
+  def run(argv, skip_log \\ nil) do
     case Flags.parse(argv) do
       {:ok, %Flags{handshaker_query: true}} ->
         # The runner asks whether -Hints tests can run: they need BoringSSL's
@@ -79,12 +84,26 @@ defmodule HeDTLS.Test.Bogo.Shim do
         with {:ok, config} <- config(flags) do
           serve(flags, config)
         end
+        |> log_skip(argv, skip_log)
         |> finish()
 
       other ->
-        finish(other)
+        other |> log_skip(argv, skip_log) |> finish()
     end
   end
+
+  # Adds a skipped test's reason and flags to the skip log, if there is
+  # one. Returns the result unchanged.
+  #
+  #   log_skip({:unimplemented, "-select-alpn"}, argv, "skips.txt")
+  #   #=> {:unimplemented, "-select-alpn"}, with "-select-alpn\t<flags>\n" added
+  #   log_skip(:ok, argv, "skips.txt") #=> :ok
+  defp log_skip({:unimplemented, why} = result, argv, log) when is_binary(log) do
+    File.write!(log, [why, ?\t, Enum.join(argv, " "), ?\n], [:append])
+    result
+  end
+
+  defp log_skip(result, _argv, _log), do: result
 
   # Turns a result into the exit code, explaining failures on stderr.
   #
