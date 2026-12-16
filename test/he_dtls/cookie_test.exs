@@ -344,4 +344,39 @@ defmodule HeDTLS.CookieTest do
       end
     end
   end
+
+  # HE-28 (mutation sweep): a session ID of exactly 32 bytes, the most
+  # allowed, as OpenSSL and BoringSSL send; 33 is too many. The session ID
+  # goes in after the random, and the lengths are fixed up.
+  #
+  #   with_session_id(datagram, id) #=> the same ClientHello with that session ID
+  defp with_session_id(datagram, id) do
+    <<_record::binary-size(11), _::16, type, _::24, seq::16, 0::24, _::24, body::binary>> =
+      datagram
+
+    <<version::16, random::binary-size(32), 0, rest::binary>> = body
+    body = <<version::16, random::binary, byte_size(id), id::binary, rest::binary>>
+    fragment = <<type, byte_size(body)::24, seq::16, 0::24, byte_size(body)::24, body::binary>>
+    <<header::binary-size(11), _::binary>> = datagram
+    <<header::binary, byte_size(fragment)::16, fragment::binary>>
+  end
+
+  describe "check_hello/3 and the session ID" do
+    test "32 bytes: a HelloVerifyRequest, then :new with the cookie" do
+      {client, first} = ScriptedClient.client_hello(ScriptedClient.new())
+      id = :binary.copy(<<7>>, 32)
+      first = with_session_id(IO.iodata_to_binary(first), id)
+      {cookie, 0} = cookie_of(HeDTLS.check_hello(first, @peer, config(), 1_000))
+
+      {_client, second} = ScriptedClient.client_hello(client, cookie)
+      second = with_session_id(IO.iodata_to_binary(second), id)
+      assert :new = HeDTLS.check_hello(second, @peer, config(), 1_000)
+    end
+
+    test "33 bytes: :drop" do
+      {_client, first} = ScriptedClient.client_hello(ScriptedClient.new())
+      first = with_session_id(IO.iodata_to_binary(first), :binary.copy(<<7>>, 33))
+      assert :drop = HeDTLS.check_hello(first, @peer, config(), 1_000)
+    end
+  end
 end

@@ -322,4 +322,36 @@ defmodule HeDTLS.Interop.OtpClientTest do
     :ok = :ssl.close(socket)
     assert_receive {:he_dtls, {:closed, :peer_closed}}, 2_000
   end
+
+  # OT-07: server and client certificates on P-384 and P-521, with OTP's
+  # client. Coverage showed no test reached those curves.
+  for curve <- [:secp384r1, :secp521r1] do
+    test "server and client certificates on #{curve}" do
+      root = [key: {:namedCurve, :secp256r1}, digest: :sha256]
+      peer = [key: {:namedCurve, unquote(curve)}, digest: :sha384]
+      chain = %{root: root, peer: peer}
+      data = :public_key.pkix_test_data(%{server_chain: chain, client_chain: chain})
+
+      {:ECPrivateKey, server_key} = data.server_config[:key]
+
+      config =
+        HeDTLS.Config.new!(
+          cert: data.server_config[:cert],
+          key: :public_key.der_decode(:ECPrivateKey, server_key),
+          verify: :required,
+          cacerts: data.server_config[:cacerts]
+        )
+
+      {info, events} =
+        round_trip(config,
+          cacerts: data.client_config[:cacerts],
+          cert: data.client_config[:cert],
+          key: data.client_config[:key]
+        )
+
+      # round_trip/2 already swapped ping and pong
+      assert info[:protocol] == :"dtlsv1.2"
+      assert :established in events
+    end
+  end
 end

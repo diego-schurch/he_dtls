@@ -46,10 +46,10 @@ edited by hand as tests are written.
 | MB | 91 | 28 | 0 | 0 | 28 | 35 |
 | WS | 1 | 1 | 0 | 0 | 0 | 0 |
 | DF | 7 | 6 | 0 | 0 | 0 | 1 |
-| OT | 6 | 6 | 0 | 0 | 0 | 0 |
+| OT | 7 | 7 | 0 | 0 | 0 | 0 |
 | CV | 14 | 13 | 0 | 0 | 0 | 1 |
-| HE | 24 | 24 | 0 | 0 | 0 | 0 |
-| **All** | **361** | **254** | **0** | **0** | **44** | **63** |
+| HE | 28 | 28 | 0 | 0 | 0 | 0 |
+| **All** | **366** | **259** | **0** | **0** | **44** | **63** |
 
 `todo` rows by phase: .
 
@@ -425,6 +425,7 @@ edited by hand as tests are written.
 | OT-04 | Client certificate: none, valid, invalid, with verify :optional and :required | 7 | `interop/otp_client_test.exs` | green | :interop |
 | OT-05 | Handshake through LossyPipe, many seeds | 5 | `interop/otp_client_test.exs` | green | :interop. Drop 1 in 10: OTP's timer doubles to 60 s, so heavier loss can take minutes |
 | OT-06 | OpenSSL s_client handshake and data | 8 | `interop/openssl_client_test.exs` | green | :interop, only if openssl is installed |
+| OT-07 | Server and client certificates on P-384 and P-521, with OTP's client | 8 | `interop/otp_client_test.exs` | green | Coverage showed no test reached those curves (Server.curve/1, Signature.ec_type/1). Both handshake and swap data |
 
 ## CV: Known CVEs in other DTLS stacks
 
@@ -476,3 +477,7 @@ from NVD and the vendors' advisories, checked 2026-12-16.
 | HE-22 | An RSA signature one byte short is refused, even if padding it would verify (RFC 8017 8.2.2) | 8 | `crypto/signature_test.exs` | green | Found by DTLS-Fuzzer: TLS-Attacker drops the leading zero of about 1 RSA signature in 256 (blockers.md B1); OpenSSL, BoringSSL and Go refuse these too |
 | HE-23 | Our own: what a conn keeps (pieces, early records, the handshake's state) holds no datagram or record beyond its own bytes. A BEAM sub-binary keeps its whole parent alive | 8 | `memory_test.exs` | green | Already safe, by two copies: Record.split builds each record anew, Reassembly's join copies each piece. The tests fail if either goes (checked). Measured with :binary.referenced_byte_size |
 | HE-24 | Our own: a forged epoch 0 fragment where the client's Finished goes must not block it. Epoch 0 has no MAC, so anyone who knows the client's address can forge fragments | 8 | `cve_test.exs`, `handshake/reassembly_test.exs` | green | Found writing CV-05. A fragment of epoch 1 or later replaces epoch 0 pieces it disagrees with; the reverse, and two authenticated epochs, stay refused (PI-88) |
+| HE-25 | Our own: two epoch 0 fragments of one message that disagree. Neither is authenticated, so keeping the first would let one forged record sent before the real one block it until the handshake times out | 8 | `cve_test.exs`, `handshake/reassembly_test.exs` | green | Diego chose "newest wins" (2026-12-16): the newer fragment replaces the kept epoch 0 pieces, so the client's retransmission beats a forgery. Fragments malformed in themselves are still refused; authenticated epochs that disagree still are too (PI-83 and PI-88 run in epoch 7) |
+| HE-26 | Our own: random ("monkey") testing. Random runs of real client datagrams, broken copies, random records and bytes, timeouts, sends, closes and alerts, from a fresh, mid-handshake or established conn. After every call: no exception, only documented actions, {:closed, _} at most once and last, nothing after it, :established at most once, no data before it, datagrams within max_datagram_size, timers in range | 8 | `monkey_test.exs` | green | 3 properties x 150 runs of up to 27 steps. Runs reach every ending (normal, peer close, peer alert, our alert), handshakes and data. Five seeds clean; three injected bugs each caught. Found nothing in HeDTLS |
+| HE-27 | Our own: coverage gaps (mix test --cover, 2026-12-16). Tests for each bad Config option and file, Handshake.Server refusing each message before its time, a client Finished of the wrong length (decode_error), and OT-07 | 8 | `config_test.exs`, `handshake/server_test.exs` | green | Coverage 93.7% -> 94.7%; Config 100%. What's left is defensive fallbacks (encode errors for values HeDTLS never produces, path-validation alerts reached only through OTP internals). Dialyzer (OTP's, -Wunmatched_returns -Werror_handling -Wextra_return -Wmissing_return): two warnings, neither a bug, both rewritten; now clean |
+| HE-28 | Our own: mutation sweep (agent/scripts/mutate.py, 2026-12-16): one operator changed at a time in 12 modules, the suite run for each. New tests for what survived: a 32-byte session ID in the cookie check, flights at any datagram size (no empty fragments, datagrams full), supported_versions empty or odd, a ClientKeyExchange with no key, the largest record and message, ReplayWindow.new/1's guard, the smallest Config values | 8 | `cookie_test.exs`, `flight_test.exs`, `handshake/server_test.exs`, `record_test.exs`, `replay_window_test.exs`, `handshake/reassembly_test.exs`, `handshake/messages_test.exs`, `config_test.exs` | green | 155 mutants: 123 killed (79%). Of 32 left: 13 equivalent (same behaviour), 14 length limits on encoders of our own messages, 5 hard to reach exactly (a certificate's validity at the exact second; a message length an exact multiple of the fragment size; Reassembly.advance_to at its own seq; Chain's path room, also limited by validate/3 and OTP) |

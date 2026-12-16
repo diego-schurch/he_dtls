@@ -179,4 +179,12 @@ defmodule HeDTLS.ReplayWindowTest do
       assert Pair.step(pair, flight).actions == []
     end
   end
+
+  # HE-28 (mutation sweep): only a size of 0 or more makes a window
+  test "new/1 takes sizes of 0 and up only" do
+    assert %HeDTLS.ReplayWindow{size: 0} = HeDTLS.ReplayWindow.new(0)
+    assert_raise FunctionClauseError, fn -> HeDTLS.ReplayWindow.new(-1) end
+    # Through apply/3: the compiler would flag a literal atom here
+    assert_raise FunctionClauseError, fn -> apply(HeDTLS.ReplayWindow, :new, [:big]) end
+  end
 end

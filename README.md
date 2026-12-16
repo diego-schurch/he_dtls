@@ -6,8 +6,6 @@ decrypted data and the timers to set. It is built for
 [Heliostat](https://github.com/diego-schurch/heliostat), and works with any code
 that owns its own UDP sockets.
 
-**Status:** feature-complete for 0.1.0, in final testing. Not on Hex yet.
-
 ## Why
 
 - **No native code:** only OTP's `:crypto` and `:public_key`, so there is no
@@ -52,7 +50,7 @@ out in order:
 After the handshake, `HeDTLS.send/2` encrypts data for the client and
 `HeDTLS.close/1` ends the connection with a close_notify.
 
-[`examples/echo_server.exs`](examples/echo_server.exs) is a whole echo server on
+[`examples/echo_server.exs`](https://github.com/diego-schurch/he_dtls/blob/main/examples/echo_server.exs) is a whole echo server on
 `:gen_udp`:
 
 ```sh
@@ -68,7 +66,7 @@ process per client.
 Everything is in `HeDTLS.Config`. The options most servers set:
 
 - `:certfile` and `:keyfile` (or `:cert` and `:key`): the server's certificate
-  chain and key, RSA or ECDSA P-256
+  chain and key, RSA or ECDSA (P-256, P-384 or P-521)
 - `:verify` (`:none`, `:optional` or `:required`) with `:cacerts` or
   `:cacertfile`: client certificates. A certificate listed in the CAs itself
   is trusted too (pinning)
@@ -82,7 +80,8 @@ Everything is in `HeDTLS.Config`. The options most servers set:
 DTLS 1.2 (RFC 6347), server role:
 
 - Key exchange: ECDHE on x25519 or P-256
-- Certificates: ECDSA P-256 and RSA (PKCS #1 v1.5 and PSS signatures)
+- Certificates: ECDSA on P-256, P-384 and P-521, and RSA (PKCS #1 v1.5 and PSS
+  signatures)
 - Ciphers: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 (AEAD only)
 - Extended master secret (RFC 7627) and secure renegotiation's
   `renegotiation_info` (renegotiation itself is refused)
@@ -94,7 +93,7 @@ ALPN and SNI, and DTLS 1.3.
 ## How it is tested
 
 The tests come from other implementations, listed one by one in
-[`test/CATALOG.md`](test/CATALOG.md) with their source and commit: Project
+[`test/CATALOG.md`](https://github.com/diego-schurch/he_dtls/blob/main/test/CATALOG.md) with their source and commit: Project
 Wycheproof and RFC vectors for the crypto, Pion DTLS, OpenSSL, BoringSSL's
 BoGo, Mbed TLS's lossy-network scenarios, and DTLS-Fuzzer's state machine.
 On top of those:
@@ -103,25 +102,29 @@ On top of those:
   client, across every suite and curve, and through a proxy that drops, delays
   and duplicates datagrams
 - a conformance grid: every handshake message in every state
-- property tests that fuzz the server with mutated client traffic
+- property tests that fuzz the server with mutated client traffic, and random
+  ("monkey") runs that check the connection's rules after every call
+- regression tests for 13 DTLS CVEs found in OpenSSL, wolfSSL and Mbed TLS
 - a security review: AEAD only, constant-time comparisons, bounded buffers,
   nonces that never repeat, and no crash on any input
+- coverage, Dialyzer and a mutation sweep
+- DTLS-Fuzzer learned the server's state machine (10 states, no way to skip a
+  handshake step), and BoringSSL's BoGo runner passes every DTLS test that
+  applies ([results]({G}/test/external/bogo/results/README.md))
 
 ```sh
 mix test                       # the main suite
 mix test --include interop     # also openssl, gnutls-cli and OTP's client
 ```
 
-`test/external/` holds what is needed to run DTLS-Fuzzer and BoringSSL's BoGo
-runner against HeDTLS by hand.
+[`test/external/`](https://github.com/diego-schurch/he_dtls/blob/main/test/external) holds what is needed to run DTLS-Fuzzer
+and BoringSSL's BoGo runner against HeDTLS by hand.
 
 ## Requirements
 
-Elixir 1.20 and Erlang/OTP 29 or later, the same as Heliostat.
+Elixir 1.20 and Erlang/OTP 29 or later.
 
 ## Installation
-
-Not published yet. Once it is:
 
 ```elixir
 def deps do
@@ -133,4 +136,4 @@ end
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/diego-schurch/he_dtls/blob/main/LICENSE).

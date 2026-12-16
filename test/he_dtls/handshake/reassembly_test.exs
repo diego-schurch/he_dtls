@@ -173,14 +173,15 @@ defmodule HeDTLS.Handshake.ReassemblyTest do
 
   # PI-83: fragment_buffer_test.go @ 105142842912,
   # TestFragmentBufferDuplicateBatch: a batch sent twice is kept once, and
-  # a copy with one byte changed is refused
+  # a copy with one byte changed is refused. In epoch 7, as PI-88: in epoch
+  # 0 the newer fragment wins instead (HE-25).
   test "a duplicate batch" do
     batch = IO.iodata_to_binary(for offset <- 0..989, do: zeros(11, 1000, 0, offset, 1))
-    buffer = push!(Reassembly.new(), 0, batch)
-    assert push!(buffer, 0, batch) == buffer
+    buffer = push!(Reassembly.new(), 7, batch)
+    assert push!(buffer, 7, batch) == buffer
 
     changed = binary_part(batch, 0, byte_size(batch) - 1) <> <<1>>
-    assert {:error, :illegal_parameter} = Reassembly.push(buffer, 0, changed)
+    assert {:error, :illegal_parameter} = Reassembly.push(buffer, 7, changed)
   end
 
   # PI-91: fragment_buffer_test.go @ 105142842912,
@@ -375,11 +376,67 @@ defmodule HeDTLS.Handshake.ReassemblyTest do
       assert pop_all(buffer) == [{finished, 1}]
     end
 
-    test "the same epoch still has to agree" do
-      buffer = push!(Reassembly.new(), 0, frag(16, 40, 0, 0, <<1::80>>))
+    test "two authenticated epochs still have to agree" do
+      buffer = push!(Reassembly.new(), 1, frag(16, 40, 0, 0, <<1::80>>))
 
       assert {:error, :illegal_parameter} =
-               Reassembly.push(buffer, 0, frag(20, 12, 0, 0, <<2::96>>))
+               Reassembly.push(buffer, 1, frag(20, 12, 0, 0, <<2::96>>))
     end
+  end
+
+  # HE-25: two epoch 0 fragments that disagree can't both be the client's,
+  # and neither is authenticated. Keeping the first would let one forged
+  # record, sent before the real one, block it for good; keeping the
+  # newest lets the client's next retransmission win. Authenticated epochs
+  # that disagree are still refused (PI-88).
+  describe "epoch 0 fragments that disagree: the newest wins" do
+    test "on the type and length" do
+      forged = frag(16, 40, 0, 0, <<1::80>>)
+      real = frag(16, 33, 0, 0, <<2::264>>)
+
+      buffer = Reassembly.new() |> push!(0, forged) |> push!(0, real)
+      assert buffer.pieces == 1
+      assert pop_all(buffer) == [{real, 0}]
+    end
+
+    test "on overlapping bytes" do
+      forged = frag(16, 33, 0, 0, <<1::80>>)
+      real = frag(16, 33, 0, 0, <<2::264>>)
+
+      buffer = Reassembly.new() |> push!(0, forged) |> push!(0, real)
+      assert pop_all(buffer) == [{real, 0}]
+    end
+
+    test "the replaced pieces no longer count" do
+      forged = for offset <- [0, 4, 8], do: frag(16, 40, 0, offset, <<1::16>>)
+      buffer = Enum.reduce(forged, Reassembly.new(), &push!(&2, 0, &1))
+      assert buffer.pieces == 3
+
+      buffer = push!(buffer, 0, frag(16, 33, 0, 0, <<2::80>>))
+      assert buffer.pieces == 1
+    end
+
+    test "a fragment that doesn't fit its own message is still refused" do
+      buffer = push!(Reassembly.new(), 0, frag(16, 33, 0, 0, <<2::80>>))
+      assert {:error, _} = Reassembly.push(buffer, 0, frag(16, 33, 0, 30, <<1::80>>))
+      assert buffer.pieces == 1
+    end
+
+    test "in an authenticated epoch, a disagreement is still refused" do
+      buffer = push!(Reassembly.new(), 1, frag(20, 12, 0, 0, <<2::96>>))
+
+      assert {:error, :illegal_parameter} =
+               Reassembly.push(buffer, 1, frag(20, 12, 0, 0, <<3::96>>))
+    end
+  end
+
+  # HE-28 (mutation sweep): a message of exactly the largest length is
+  # kept; one byte more is too large
+  test "the largest message length is accepted, one more is not" do
+    max = Reassembly.max_message_length()
+    assert {:ok, _, :fresh} = Reassembly.push(Reassembly.new(), 0, frag(11, max, 0, 0, <<1>>))
+
+    assert {:error, :too_large} =
+             Reassembly.push(Reassembly.new(), 0, frag(11, max + 1, 0, 0, <<1>>))
   end
 end

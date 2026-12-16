@@ -1,5 +1,6 @@
 defmodule HeDTLS.FlightTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias HeDTLS.Test.{Pair, ScriptedClient}
 
@@ -62,5 +63,28 @@ defmodule HeDTLS.FlightTest do
     big = length(all_sends(Pair.config(key_type: :rsa)))
     small = length(all_sends(Pair.config(key_type: :rsa, max_datagram_size: 256)))
     assert small > big
+  end
+
+  # HE-28 (mutation sweep): at any max_datagram_size, the server's flight
+  # has no empty fragment (only a message of length 0 is empty), and its
+  # datagrams are packed as full as the records allow: the first record of
+  # each datagram wouldn't have fit in the one before.
+  property "flights at any datagram size: no empty fragments, datagrams full" do
+    check all(size <- integer(100..1_500), type <- member_of([:ecdsa, :rsa]), max_runs: 60) do
+      pair = Pair.hello(Pair.config(key_type: type, max_datagram_size: size))
+      datagrams = for {:send, d} <- pair.actions, do: IO.iodata_to_binary(d)
+      records = Enum.map(datagrams, &elem(HeDTLS.Record.split(&1), 1))
+
+      for record <- List.flatten(records) do
+        {:ok, %{type: :handshake, fragment: bytes}} = HeDTLS.Record.decode(record)
+        {:ok, fragments} = HeDTLS.Handshake.decode_fragments(bytes)
+        for f <- fragments, do: assert(f.fragment != "" or f.length == 0)
+      end
+
+      for [before, [first | _]] <- Enum.chunk_every(records, 2, 1, :discard) do
+        used = before |> Enum.map(&byte_size/1) |> Enum.sum()
+        assert used + byte_size(first) > size
+      end
+    end
   end
 end

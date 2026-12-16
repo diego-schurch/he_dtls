@@ -136,9 +136,11 @@ defmodule HeDTLS.Handshake.Reassembly do
 
     * `:decode_error` - the fragments don't parse
     * `:illegal_parameter` - a fragment disagrees with what is kept: its
-      epoch, type or length, or overlapping bytes. Except: a fragment of
-      an epoch above 0 replaces pieces of its message kept from epoch 0,
-      since it is authenticated and they aren't (epoch 0 has no MAC)
+      epoch, type or length, or overlapping bytes. Except when the kept
+      pieces came in epoch 0, which has no MAC, so they may be forged: a
+      fragment of a later epoch replaces them (it is authenticated), and
+      so does a newer epoch 0 fragment (the client's retransmission then
+      beats a forged record sent before it)
     * `:too_large` - a message above `max_message_length/0`, or more pieces
       than `max_pieces/0`
 
@@ -221,6 +223,25 @@ defmodule HeDTLS.Handshake.Reassembly do
   defp add(buffer, epoch, %Handshake{message_seq: seq} = fragment) do
     buffer = forget_earlier(buffer, seq, epoch)
 
+    # Pieces kept from epoch 0 that disagree give way to the newer fragment
+    # (HE-25). A later epoch already replaced them above, so this is the
+    # epoch 0 against epoch 0 case.
+    case merge(buffer, epoch, fragment) do
+      {:error, :illegal_parameter} ->
+        if match?(%{epoch: 0}, buffer.messages[seq]),
+          do: merge(forget(buffer, seq), epoch, fragment),
+          else: {:error, :illegal_parameter}
+
+      result ->
+        result
+    end
+  end
+
+  # Adds one fragment to what is kept of its message, which must agree.
+  #
+  #   merge(buffer, 0, %Handshake{message_seq: 2, ...}) #=> {:ok, buffer, :fresh}
+  #   merge(buffer_with_other_type_at_2, 0, fragment)   #=> {:error, :illegal_parameter}
+  defp merge(buffer, epoch, %Handshake{message_seq: seq} = fragment) do
     message =
       Map.get(buffer.messages, seq, %{
         type: fragment.type,
@@ -259,14 +280,20 @@ defmodule HeDTLS.Handshake.Reassembly do
   #   forget_earlier(buffer, 3, 0)                          #=> buffer
   defp forget_earlier(buffer, seq, epoch) do
     case Map.fetch(buffer.messages, seq) do
-      {:ok, %{epoch: 0, pieces: pieces}} when epoch > 0 ->
-        %{
-          buffer
-          | messages: Map.delete(buffer.messages, seq),
-            pieces: buffer.pieces - length(pieces)
-        }
+      {:ok, %{epoch: 0}} when epoch > 0 -> forget(buffer, seq)
+      _ -> buffer
+    end
+  end
 
-      _ ->
+  # Drops the kept pieces of message `seq`.
+  #
+  #   forget(buffer_with_2_pieces_of_3, 3) #=> %{buffer | pieces: buffer.pieces - 2}
+  defp forget(buffer, seq) do
+    case Map.pop(buffer.messages, seq) do
+      {%{pieces: pieces}, messages} ->
+        %{buffer | messages: messages, pieces: buffer.pieces - length(pieces)}
+
+      {nil, _messages} ->
         buffer
     end
   end
