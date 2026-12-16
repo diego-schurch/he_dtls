@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-16)
 
 The first release: a DTLS 1.2 server, sans-IO.
 
@@ -21,7 +21,8 @@ The first release: a DTLS 1.2 server, sans-IO.
 
 - DTLS 1.2 (RFC 6347), server role
 - ECDHE on x25519 and P-256 (RFC 8422)
-- ECDSA P-256 and RSA certificates; RSA PKCS #1 v1.5 and PSS signatures
+- ECDSA certificates on P-256, P-384 and P-521, and RSA certificates; RSA
+  PKCS #1 v1.5 and PSS signatures
 - AES-128-GCM, AES-256-GCM (RFC 5289) and ChaCha20-Poly1305 (RFC 7905)
 - Extended master secret (RFC 7627) and `renegotiation_info`; renegotiation
   is refused
@@ -40,9 +41,10 @@ The first release: a DTLS 1.2 server, sans-IO.
   with message_seq above 2, as OpenSSL does
 - Handshake pieces still buffered when the handshake completes are freed
   (as OpenSSL's CVE-2016-2179)
-- An authenticated (epoch 1) handshake fragment replaces unauthenticated
-  epoch 0 pieces it disagrees with, so one forged record can't block the
-  client's Finished
+- Handshake fragments that disagree with pieces kept from epoch 0 (which
+  has no MAC) replace them: an authenticated (epoch 1) fragment always,
+  and a newer epoch 0 fragment too, so one forged record can't block the
+  client's flight
 
 ### Not included
 
