@@ -328,4 +328,58 @@ defmodule HeDTLS.Handshake.ReassemblyTest do
       assert pop_all(buffer) == [{frag(11, length, 0, 0, body), 0}]
     end
   end
+
+  # CV-09 (CVE-2016-2179): once the handshake is done, nothing buffered for
+  # it is needed, but the next message_seq still is (a resent Finished,
+  # a ClientHello asking to renegotiate).
+  test "clear/1 forgets every piece and keeps the next message_seq" do
+    buffer =
+      Reassembly.new()
+      |> push!(0, frag(16, 33, 0, 0, <<1::264>>))
+      |> push!(0, frag(16, 100, 3, 0, <<1::80>>))
+
+    {:ok, buffer, _message, 0} = Reassembly.pop(buffer)
+    assert buffer.pieces == 1
+
+    cleared = Reassembly.clear(buffer)
+    assert cleared.pieces == 0
+    assert cleared.messages == %{}
+    assert cleared.next == 1
+
+    assert {:ok, _, :retransmit_start} =
+             Reassembly.push(cleared, 0, frag(16, 33, 0, 0, <<1::264>>))
+  end
+
+  # HE-24: epoch 0 has no MAC, so anyone who knows the client's address can
+  # forge its fragments. An epoch 1 fragment is authenticated: it replaces
+  # epoch 0 pieces it disagrees with, so one forged record can't block the
+  # client's Finished. The other way round stays refused, and so do two
+  # authenticated epochs that disagree (PI-88's "cross epoch" case).
+  describe "a fragment of a later epoch and pieces of an earlier one" do
+    test "the later epoch replaces the earlier pieces" do
+      forged = frag(16, 40, 0, 0, <<1::80>>)
+      finished = frag(20, 12, 0, 0, <<2::96>>)
+
+      buffer = Reassembly.new() |> push!(0, forged) |> push!(1, finished)
+      assert buffer.pieces == 1
+      assert pop_all(buffer) == [{finished, 1}]
+    end
+
+    test "an earlier epoch doesn't replace a later one" do
+      finished = frag(20, 12, 0, 0, <<2::96>>)
+      buffer = push!(Reassembly.new(), 1, finished)
+
+      assert {:error, :illegal_parameter} =
+               Reassembly.push(buffer, 0, frag(16, 40, 0, 0, <<1::80>>))
+
+      assert pop_all(buffer) == [{finished, 1}]
+    end
+
+    test "the same epoch still has to agree" do
+      buffer = push!(Reassembly.new(), 0, frag(16, 40, 0, 0, <<1::80>>))
+
+      assert {:error, :illegal_parameter} =
+               Reassembly.push(buffer, 0, frag(20, 12, 0, 0, <<2::96>>))
+    end
+  end
 end

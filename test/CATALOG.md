@@ -30,6 +30,7 @@ edited by hand as tests are written.
 | WS | [wolfSSL `scripts/dtls.test`](https://github.com/wolfSSL/wolfssl) |  | GPL (idea only) | nothing copied |
 | DF | [DTLS-Fuzzer](https://github.com/assist-project/dtls-fuzzer) | `1085a5ac4c0d` | MIT | `test/vectors/dtls_fuzzer/` |
 | OT | [OTP `:ssl` DTLS client (live)](https://www.erlang.org/doc/apps/ssl/) |  | Apache-2.0 | used live |
+| CV | Known CVEs in other DTLS stacks (NVD, vendor advisories) |  |  | the attack rebuilt in ExUnit; nothing copied |
 | HE | HeDTLS's own decisions |  |  | cases no source covers |
 
 ## Summary
@@ -46,8 +47,9 @@ edited by hand as tests are written.
 | WS | 1 | 1 | 0 | 0 | 0 | 0 |
 | DF | 7 | 6 | 0 | 0 | 0 | 1 |
 | OT | 6 | 6 | 0 | 0 | 0 | 0 |
-| HE | 23 | 23 | 0 | 0 | 0 | 0 |
-| **All** | **346** | **240** | **0** | **0** | **44** | **62** |
+| CV | 14 | 13 | 0 | 0 | 0 | 1 |
+| HE | 24 | 24 | 0 | 0 | 0 | 0 |
+| **All** | **361** | **254** | **0** | **0** | **44** | **63** |
 
 `todo` rows by phase: .
 
@@ -424,6 +426,28 @@ edited by hand as tests are written.
 | OT-05 | Handshake through LossyPipe, many seeds | 5 | `interop/otp_client_test.exs` | green | :interop. Drop 1 in 10: OTP's timer doubles to 60 s, so heavier loss can take minutes |
 | OT-06 | OpenSSL s_client handshake and data | 8 | `interop/openssl_client_test.exs` | green | :interop, only if openssl is installed |
 
+## CV: Known CVEs in other DTLS stacks
+
+DTLS bugs found and fixed in other stacks, rebuilt as attacks on HeDTLS. Facts
+from NVD and the vendors' advisories, checked 2026-12-16.
+
+| ID | Case | Phase | Our test | Status | Notes |
+| --- | --- | --- | --- | --- | --- |
+| CV-01 | CVE-2009-1377, OpenSSL: records of a future epoch queued without limit (memory) | 8 | `cve_test.exs` | green | At most 8 epoch 1 records wait; other epochs are dropped. Handshake completes after 150 such records |
+| CV-02 | CVE-2009-1378, OpenSSL: fragments with message_seq far ahead kept and never freed | 8 | `cve_test.exs` | green | More than 6 ahead are dropped: 294 such fragments keep nothing |
+| CV-03 | CVE-2009-1386, OpenSSL: ChangeCipherSpec before ClientHello crashed the server | 8 | `cve_test.exs` | green | Not a ClientHello to the cookie check; a conn given one first survives |
+| CV-04 | CVE-2009-1387, OpenSSL: out-of-sequence handshake messages crashed the server | 8 | `cve_test.exs` | green | The client's flight in reverse order, in one datagram or one per datagram, completes |
+| CV-05 | CVE-2014-0195, OpenSSL: a later fragment declaring a longer message overflowed the buffer | 8 | `cve_test.exs` | green | Fragments that disagree on the length or reach past it are refused; the conn drops the record (RFC 6347 4.1.2.7) and the handshake completes |
+| CV-06 | CVE-2014-3506 and CVE-2016-6308, OpenSSL: memory allocated by a fragment's declared length | 8 | `cve_test.exs` | green | Messages above 100 KB refused before anything is kept; nothing is allocated by declared length |
+| CV-07 | CVE-2014-3507, OpenSSL: zero-length fragments leaked memory | 8 | `cve_test.exs` | green | They add no pieces |
+| CV-08 | CVE-2014-8176, OpenSSL: application data between ChangeCipherSpec and Finished caused an invalid free | 8 | `cve_test.exs` | green | Handshake completes; no data comes out before :established |
+| CV-09 | CVE-2016-2179, OpenSSL: out-of-order messages buffered during the handshake never freed | 8 | `cve_test.exs` | green | Found the same in HeDTLS (bounded: 6 messages of up to 100 KB, kept for the conn's life). Fixed: Reassembly.clear/1 when the handshake completes |
+| CV-10 | CVE-2016-2181, OpenSSL: a future-epoch record with a huge sequence number moved the replay window before its MAC was checked | 8 | `cve_test.exs` | green | A record failing its MAC moves nothing, during or after the handshake |
+| CV-11 | CVE-2020-24585, wolfSSL: plaintext application data in epoch 0 handed to the application | 8 | `cve_test.exs` | green | Never, during or after the handshake |
+| CV-12 | CVE-2020-12457, wolfSSL (TLS 1.3): ChangeCipherSpecs in a row kept the server in a loop | 8 | `cve_test.exs` | green | 500 in one datagram take bounded time (under 1 s) |
+| CV-13 | CVE-2022-35409, Mbed TLS: with client port reuse, a broken ClientHello was read past its end | 8 | `cve_test.exs` | green | Property: truncated and corrupted ClientHellos, to the cookie check and to a conn from the same address, never crash (300 runs) |
+| CV-14 | CVE-2013-0169 (Lucky Thirteen) and CVE-2012-2333, OpenSSL: CBC padding and record length attacks | 8 |  | skipped | HeDTLS has no CBC suites (AEAD only), so these can't apply |
+
 ## HE: HeDTLS's own decisions
 
 | ID | Case | Phase | Our test | Status | Notes |
@@ -451,3 +475,4 @@ edited by hand as tests are written.
 | HE-21 | Fragment a flight at every byte boundary and reassemble | 5 | `handshake/reassembly_test.exs` | green | Property test |
 | HE-22 | An RSA signature one byte short is refused, even if padding it would verify (RFC 8017 8.2.2) | 8 | `crypto/signature_test.exs` | green | Found by DTLS-Fuzzer: TLS-Attacker drops the leading zero of about 1 RSA signature in 256 (blockers.md B1); OpenSSL, BoringSSL and Go refuse these too |
 | HE-23 | Our own: what a conn keeps (pieces, early records, the handshake's state) holds no datagram or record beyond its own bytes. A BEAM sub-binary keeps its whole parent alive | 8 | `memory_test.exs` | green | Already safe, by two copies: Record.split builds each record anew, Reassembly's join copies each piece. The tests fail if either goes (checked). Measured with :binary.referenced_byte_size |
+| HE-24 | Our own: a forged epoch 0 fragment where the client's Finished goes must not block it. Epoch 0 has no MAC, so anyone who knows the client's address can forge fragments | 8 | `cve_test.exs`, `handshake/reassembly_test.exs` | green | Found writing CV-05. A fragment of epoch 1 or later replaces epoch 0 pieces it disagrees with; the reverse, and two authenticated epochs, stay refused (PI-88) |
