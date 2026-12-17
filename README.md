@@ -134,6 +134,59 @@ def deps do
 end
 ```
 
+## Road to 1.0.0
+
+0.x versions may still change the API between minor versions; the
+changelog says what changed. 1.0.0 comes when all of these are done:
+
+- [ ] Used in production through Heliostat for at least three months, with
+      no breaking change needed in that time
+- [ ] Used by at least one project other than Heliostat, and its feedback
+      taken in
+- [ ] A security review by someone outside the project
+- [ ] Continuous integration on GitHub Actions: the suite, the interop
+      tests (OpenSSL, GnuTLS, OTP), Dialyzer and the formatter, on every
+      supported Elixir and OTP version
+- [ ] DTLS-Fuzzer and BoGo rerun for the release, with no new failures
+- [ ] A support policy for Elixir and OTP versions, written down
+- [ ] Benchmarks: handshakes per second, throughput and memory per
+      connection, published in the docs
+- [ ] A guide for using HeDTLS from your own UDP server, and one on its
+      security choices (cookies, epoch 0, what is refused and why)
+- [ ] The scope for 1.0 decided: Connection ID (RFC 9146), changing the
+      datagram size on a live connection, session resumption
+- [ ] The public API reviewed once more, and anything deprecated removed
+
+## Contributing
+
+Pull requests are welcome. For anything bigger than a fix, open an issue
+first, so we can agree on the approach before you write the code.
+
+Every pull request needs:
+
+- **A test first.** Write the failing test, then the code that makes it
+  pass. A fix comes with a test that fails without it.
+- **A source for each test,** where there is one: a row in
+  [`test/CATALOG.md`](https://github.com/diego-schurch/he_dtls/blob/main/test/CATALOG.md) naming the RFC
+  section, implementation or CVE it comes from, with the commit. Tests are
+  rewritten in ExUnit; nothing is copied.
+- **A comment on every function** saying what it does, with an example,
+  private functions included.
+- **No new runtime dependencies,** and no native code: only OTP.
+- **A clean run** of:
+
+  ```sh
+  mix format --check-formatted
+  mix compile --warnings-as-errors
+  mix test --include interop
+  ```
+
+- **A changelog entry** for anything users will notice.
+
+Security problems are the exception: don't open an issue or a pull request
+for them. Report them privately through the repository's
+[Security tab](https://github.com/diego-schurch/he_dtls/security/advisories/new) instead.
+
 ## License
 
 MIT. See [LICENSE](https://github.com/diego-schurch/he_dtls/blob/main/LICENSE).
